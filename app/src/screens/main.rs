@@ -236,6 +236,27 @@ fn file_name_of(p: &str) -> String {
     p.rsplit(['/', '\\']).find(|s| !s.is_empty()).unwrap_or(p).to_string()
 }
 
+/// 캡션 정본, 아카이브가 열려 있으면 "파일 이름 - 앱 이름"
+/// 메인 창과 뷰어 창이 같은 규칙, 열기/닫기/언어 변경이 전부 여기를 지난다
+fn window_title(lang: &str, archive: Option<&str>) -> String {
+    let app = t("app.name", lang);
+    match archive {
+        Some(a) => format!("{} - {app}", file_name_of(a)),
+        None => app.to_string(),
+    }
+}
+
+/// 지금 상태로 창 제목을 다시 적는다
+fn sync_title(shared: &Shared) {
+    let (hwnd, lang, archive) = {
+        let st = shared.borrow();
+        (st.hwnd, st.lang.clone(), st.archive.clone())
+    };
+    if let Some(w) = wnd::get(hwnd) {
+        w.set_title(&window_title(&lang, archive.as_deref()));
+    }
+}
+
 fn ext_of(p: &str) -> String {
     let base = file_name_of(p);
     match base.rfind('.') {
@@ -501,7 +522,7 @@ pub fn open_main(show: bool) -> HWND {
         return h;
     }
     let shared = new_state(true);
-    let title = t("app.name", &shared.borrow().lang).to_string();
+    let title = window_title(&shared.borrow().lang, None);
     let hwnd = create_window(&shared, &title, show);
     MAIN.with(|m| *m.borrow_mut() = Some((hwnd, shared.clone())));
     if show {
@@ -510,10 +531,11 @@ pub fn open_main(show: bool) -> HWND {
     hwnd
 }
 
-/// 뷰어 창(중첩 아카이브, 두 번째 열기), 제목 = 파일 이름, 크기 규칙은 메인 창과 같다
+/// 뷰어 창(중첩 아카이브, 두 번째 열기), 제목 규칙과 크기 규칙은 메인 창과 같다
 pub fn open_viewer(archive: String) -> HWND {
     let shared = new_state(false);
-    let hwnd = create_window(&shared, &file_name_of(&archive), true);
+    let title = window_title(&shared.borrow().lang, Some(&archive));
+    let hwnd = create_window(&shared, &title, true);
     VIEWERS.with(|v| v.borrow_mut().push((hwnd, shared.clone())));
     open_archive(&shared, archive, None);
     hwnd
@@ -664,9 +686,7 @@ impl wnd::Handler for Handler {
         if lang_changed {
             // 문구가 통째로 바뀐다, 문서를 다시 만들고 상태로 다시 채운다
             render(win, &self.state);
-            if self.state.borrow().is_main {
-                win.set_title(t("app.name", &self.state.borrow().lang));
-            }
+            sync_title(&self.state);
         } else if theme_changed {
             ui::apply_theme(&win.view, &ui::MAIN, ui::is_dark(&s.theme));
         }
@@ -1246,7 +1266,7 @@ fn on_listed(shared: &Shared, archive: String, _password: Option<String>, result
     with_doc(shared, |doc, sh| {
         match result {
             Ok(list) => {
-                let is_main = {
+                {
                     let mut st = sh.borrow_mut();
                     let same = st.archive.as_deref() == Some(archive.as_str());
                     st.entries = list
@@ -1272,19 +1292,14 @@ fn on_listed(shared: &Shared, archive: String, _password: Option<String>, result
                     st.pw_pending = None;
                     st.recompute_tree();
                     st.recompute_rows();
-                    st.is_main
-                };
+                }
                 if let Some(i) = doc.get_element_by_id("pw-input") {
                     let _ = i.set_value("");
                 }
                 if let Some(f) = doc.get_element_by_id("files") {
                     f.scroll_to(0.0, 0.0);
                 }
-                if !is_main {
-                    if let Some(w) = wnd::get(sh.borrow().hwnd) {
-                        w.set_title(&file_name_of(&archive));
-                    }
-                }
+                sync_title(sh);
                 refresh_all(doc, sh);
             }
             Err((code, message)) => {
@@ -1953,6 +1968,7 @@ fn delete_archive(doc: &Document<'_>, shared: &Shared) {
                 st.flat = false;
                 st.selected.clear();
             }
+            sync_title(shared);
             refresh_all(doc, shared);
             show_result(doc, shared, "ok", t("ctx.deleteDone", &lang));
         }
