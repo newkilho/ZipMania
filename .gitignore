@@ -1,11 +1,4 @@
-# 프론트엔드
-node_modules
-dist
-dist-ssr
-*.local
-
-# Rust / Tauri
-src-tauri/target
+# Rust
 target
 
 # 크래시 덤프(cygwin/msys 도구가 남긴다)
@@ -33,6 +26,3 @@ target
 # 셸 확장 빌드 산출물, shellext 의 build.bat 이 Z: 배포 폴더로 옮긴다
 shellext/ZipManiaShell.dll
 shellext/ZipManiaShell.msix
-
-# vite 가 설정을 로드할 때 만드는 임시 파일(빌드 부산물)
-vite.config.js.timestamp-*

@@ -89,7 +89,7 @@ pub type ScanFn = Box<dyn FnMut(&str, &[u8]) -> String + Send>;
 /// 디스크 경로 미적용 (D3.5)
 pub const MAX_MEMORY_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 
-/// 지원 확장자 정본(소문자, 점 없음), 사본 3곳(shellext/ZipManiaShell.cpp, src/lib/*.js)
+/// 지원 확장자 정본(소문자, 점 없음), 사본 1곳(shellext/ZipManiaShell.cpp)
 /// 아래 일치 테스트가 대조, 추가 절차 5단계 + 핸들러 매핑 필수 (D3.8)
 pub const READ_EXTS: &[&str] = &[
     // 주력 압축 포맷
@@ -141,7 +141,7 @@ pub fn is_archive_path(path: &str) -> bool {
     READ_EXTS.contains(&ext_of(path).as_str())
 }
 
-// 정본 일치 테스트, 사본(셸 확장 C++, 프런트 JS) 갈라짐 방지
+// 정본 일치 테스트, 사본(셸 확장 C++) 갈라짐 방지
 // 파일 없으면(크레이트만 떼어 쓰는 외부 프로젝트) 통과
 
 #[cfg(test)]
@@ -257,29 +257,6 @@ mod ext_tests {
         assert_matches(
             "shellext/ZipManiaShell.cpp 의 kArchiveExts",
             quoted_between(&src, "kArchiveExts[] = {", "};"),
-        );
-    }
-
-    #[test]
-    fn 프론트_목록이_정본과_일치() {
-        let Some(src) = read_repo_file("src/lib/stores.js") else {
-            return;
-        };
-        assert_matches(
-            "src/lib/stores.js 의 ARCHIVE_EXTS",
-            quoted_between(&src, "const ARCHIVE_EXTS = new Set([", "]);"),
-        );
-    }
-
-    #[test]
-    fn 열기필터_목록이_정본과_일치() {
-        let Some(src) = read_repo_file("src/lib/api.js") else {
-            return;
-        };
-        assert_matches(
-            "src/lib/api.js 의 열기 다이얼로그 필터",
-            // 앵커는 따옴표가 닫힌 뒤로 — 열린 채로 시작하면 토큰이 한 칸씩 밀린다
-            quoted_between(&src, "dialog.archiveFiles\"),", "]"),
         );
     }
 }

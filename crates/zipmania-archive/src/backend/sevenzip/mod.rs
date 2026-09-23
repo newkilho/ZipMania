@@ -1618,7 +1618,7 @@ mod integration_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("src-tauri")
+            .join("app")
             .join("binaries")
             .join("7z.dll")
     }
@@ -1627,7 +1627,7 @@ mod integration_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("src-tauri")
+            .join("app")
             .join("binaries")
             .join("7z.exe")
     }
@@ -2582,7 +2582,7 @@ mod single_stream_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("src-tauri")
+            .join("app")
             .join("binaries")
             .join(name)
     }
@@ -2714,7 +2714,7 @@ mod conflict_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("src-tauri")
+            .join("app")
             .join("binaries")
             .join(name)
     }
@@ -2828,7 +2828,7 @@ mod zip_slip_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("src-tauri")
+            .join("app")
             .join("binaries")
             .join("7z.dll")
     }
@@ -3004,7 +3004,7 @@ mod bomb_tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("src-tauri")
+            .join("app")
             .join("binaries")
             .join(name)
     }

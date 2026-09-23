@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{{compress.windowTitle}}</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="job.css">
+  <link rel="stylesheet" href="compress.css">
+</head>
+<body>
+<div id="app" class="win">
+
+  <!-- Form: input list + archive settings + [Cancel]/[Start] -->
+  <div class="form" id="form">
+    <div class="pad body">
+      <div class="block list-block">
+        <span class="block-title" id="list-title"></span>
+        <div class="list-wrap">
+          <div class="lhead">
+            <span class="c-name">{{compress.colName}}</span>
+            <span class="c-size">{{compress.colSize}}</span>
+            <span class="c-path">{{compress.colPath}}</span>
+          </div>
+          <div class="lbody" id="rows"></div>
+          <div class="empty-row" id="empty">{{compress.emptyList}}</div>
+        </div>
+        <div class="list-actions">
+          <button class="btn small" id="btn-add-files">{{compress.addFiles}}</button>
+          <button class="btn small" id="btn-add-folders">{{compress.addFolders}}</button>
+          <button class="btn small" id="btn-remove" disabled>{{compress.removeSelected}}</button>
+        </div>
+      </div>
+
+      <hr class="sep">
+
+      <div class="block">
+        <span class="block-title">{{compress.settingsTitle}}</span>
+
+        <!-- Output path, disabled in "each" mode (computed per item) -->
+        <div class="row">
+          <span class="lb">{{compress.fileName}}</span>
+          <div class="grow path-row">
+            <input type="text" id="output">
+            <button class="btn small" id="btn-pick-output" title="{{compress.pickOutputTitle}}">…</button>
+          </div>
+        </div>
+        <p class="each-note hidden" id="each-note">{{compress.eachNameNote}}</p>
+
+        <!-- Format + password panel that unfolds to the right -->
+        <div class="row">
+          <span class="lb">{{compress.format}}</span>
+          <div class="grow inline">
+            <select id="format">
+              <option value="7z">7Z</option>
+              <option value="zip">ZIP</option>
+              <option value="tar">TAR</option>
+            </select>
+            <button class="btn small" id="btn-pw" title="{{compress.passwordTitle}}">{{compress.password}}</button>
+            <input type="password" class="pw-in hidden" id="password" placeholder="{{common.password}}">
+            <label class="check pw-check hidden" id="enc-label" title="{{compress.encryptNamesTitle}}"><input type="checkbox" id="encrypt-names"> {{compress.encryptNames}}</label>
+          </div>
+        </div>
+        <p class="warn-text hidden" id="pw-warn">{{compress.zipNonAsciiWarn}}</p>
+
+        <!-- Split: preset or free text (700M, 4GB) -->
+        <div class="row">
+          <span class="lb">{{compress.split}}</span>
+          <div class="grow inline">
+            <select id="volume">
+              <option value="0">{{compress.splitNone}}</option>
+              <option value="10485760">10 MB</option>
+              <option value="26214400">25 MB</option>
+              <option value="104857600">100 MB</option>
+              <option value="734003200">700 MB</option>
+              <option value="1073741824">1 GB</option>
+              <option value="4294967296">4 GB</option>
+              <option value="custom">{{compress.splitCustom}}</option>
+            </select>
+            <input type="text" class="pw-in hidden" id="volume-text" placeholder="700M, 4GB" title="{{compress.splitCustomTitle}}">
+          </div>
+        </div>
+
+        <!-- After: verify, then delete sources only if verify passed -->
+        <div class="row">
+          <span class="lb">{{compress.after}}</span>
+          <div class="grow inline">
+            <label class="check pw-check"><input type="checkbox" id="verify-after"> {{compress.verifyAfter}}</label>
+            <label class="check pw-check" title="{{compress.deleteAfterTitle}}"><input type="checkbox" id="delete-after"> {{compress.deleteAfter}}</label>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="lb">{{compress.method}}</span>
+          <div class="grow">
+            <select id="level" class="full">
+              <option value="0">{{compress.level0}}</option>
+              <option value="1">{{compress.level1}}</option>
+              <option value="5">{{compress.level5}}</option>
+              <option value="7">{{compress.level7}}</option>
+              <option value="9">{{compress.level9}}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p2-checks">
+          <label class="check" title="{{compress.eachNameTitle}}"><input type="checkbox" id="each-mode"> {{compress.eachName}}</label>
+        </div>
+      </div>
+    </div>
+    <div class="start-error hidden" id="form-error"></div>
+    <div class="actions">
+      <span class="hint" id="hint"></span>
+      <div class="spacer"></div>
+      <button class="btn" id="btn-cancel">{{common.cancel}}</button>
+      <button class="btn primary" id="btn-start" disabled>{{compress.start}}</button>
+    </div>
+  </div>
+
+  <!-- Progress / done: shared part -->
+  <div class="job hidden" id="job">
+    <!--@part:job-view-->
+  </div>
+  <!--@slot options-->
+  <label class="check sm"><input type="checkbox" id="after-close"> {{common.closeWindow}}</label>
+  <label class="check sm"><input type="checkbox" id="after-open"> {{common.openFolder}}</label>
+  <!--@endslot-->
+  <!--@slot actions-->
+  <button class="btn hidden" id="btn-job-cancel">{{common.cancel}}</button>
+  <button class="btn hidden" id="btn-job-open">{{common.openFolder}}</button>
+  <button class="btn primary hidden" id="btn-job-close">{{common.close}}</button>
+  <!--@endslot-->
+
+</div>
+</body>
+</html>

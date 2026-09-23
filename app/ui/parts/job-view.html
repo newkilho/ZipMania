@@ -1,0 +1,24 @@
+<!-- Progress / result view shared by the compress and extract windows.
+     The status row is the title while running and the result sentence when done,
+     in the same place at the same height. Buttons come from the screen's slots. -->
+<div class="job-view" id="job-view">
+  <div class="result busy" id="job-status">
+    <span class="r-ic spin" id="job-icon"></span>
+    <span class="r-msg" id="job-msg"></span>
+    <span class="batch-of hidden" id="job-badge"></span>
+  </div>
+  <div class="bar"><div class="fill" id="job-fill"></div></div>
+  <div class="job-meta">
+    <span class="pct" id="job-pct">0%</span>
+    <span class="bytes" id="job-bytes"></span>
+    <span class="speed" id="job-speed"></span>
+    <span class="times" id="job-times"></span>
+    <span class="failed hidden" id="job-failed"></span>
+  </div>
+  <div class="job-log" id="job-log">
+    <div class="log-line now" id="job-now"></div>
+  </div>
+  <div class="start-error hidden" id="job-notice"></div>
+  <div class="opts" id="job-options"><!--@slot:options--></div>
+  <div class="job-actions" id="job-actions"><!--@slot:actions--></div>
+</div>

@@ -1,0 +1,298 @@
+/* Compress window: form (input list + settings) or the shared job view. */
+
+.win {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+
+.win input, .win select {
+  user-select: text;
+}
+
+.form, .job {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.form.hidden, .job.hidden {
+  display: none;
+}
+
+.pad {
+  padding: 16px 18px;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The list takes the remaining height. */
+.list-block {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.block-title {
+  font-weight: 600;
+}
+
+.sep {
+  margin: 4px 0;
+}
+
+/* ---------- input list ---------- */
+
+.list-wrap {
+  flex: 1 1 auto;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--tree-bg);
+}
+
+.lhead {
+  display: flex;
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.item:hover {
+  background: var(--btn-bg);
+}
+
+.item.sel {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.c-name {
+  flex: 1 1 40%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.c-name .txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-name .ic {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  object-fit: contain;
+}
+
+.c-size {
+  flex: 0 0 84px;
+  text-align: right;
+  padding-right: 12px;
+  white-space: nowrap;
+}
+
+.c-path {
+  flex: 1 1 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+.empty-row {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 10px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.empty-row.hidden {
+  display: none;
+}
+
+.list-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.btn.small {
+  padding: 5px 10px;
+}
+
+/* ---------- settings rows ---------- */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lb {
+  flex: 0 0 76px;
+  color: var(--text-muted);
+}
+
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.inline select, .inline .btn {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.path-row {
+  display: flex;
+  gap: 8px;
+}
+
+.path-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+select.full {
+  width: 100%;
+}
+
+/* Password / custom split input: fixed 200px so the checkbox next to it keeps its room. */
+.inline input.pw-in {
+  flex: 0 0 200px;
+  width: 200px;
+  min-width: 0;
+}
+
+.inline input.pw-in.hidden {
+  display: none;
+}
+
+.inline input.invalid {
+  border-color: var(--warn-text);
+}
+
+.pw-check {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pw-check.hidden {
+  display: none;
+}
+
+.btn.has-pw {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.p2-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.warn-text {
+  margin: 0;
+  color: var(--warn-text);
+}
+
+.warn-text.hidden {
+  display: none;
+}
+
+.each-note {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.each-note.hidden {
+  display: none;
+}
+
+/* ---------- bottom ---------- */
+
+.start-error {
+  padding: 8px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--alert-bg);
+  color: var(--alert-text);
+}
+
+.start-error.hidden {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.hint {
+  color: var(--text-muted);
+}
+
+.hint.hidden {
+  display: none;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}

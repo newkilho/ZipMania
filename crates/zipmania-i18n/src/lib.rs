@@ -1,8 +1,8 @@
-//! UI 텍스트 정본(strings.rs)과 프런트/셸 확장용 생성물 만들기
+//! UI 텍스트 정본(strings.rs)과 셸 확장용 생성물 만들기
 //!
 //! strings 정본 표(LANGS, LANG_LABELS, STRINGS)
 //! text/lang_index Rust 쪽 조회
-//! locales_json/shell_header 생성물 본문, 파일로 쓰는 것은 gen-strings
+//! shell_header 생성물 본문, 파일로 쓰는 것은 gen-strings
 
 mod strings;
 
@@ -10,9 +10,6 @@ pub use strings::{LANGS, LANG_LABELS, STRINGS};
 
 /// 모르는 언어가 떨어질 자리, LANGS 안의 영어 위치
 const FALLBACK: usize = 1;
-
-/// 프런트가 읽는 사전, 정본에서 생성
-pub const LOCALES_JSON_PATH: &str = "src/locales/strings.json";
 
 /// 셸 확장이 포함하는 헤더, 정본에서 생성
 pub const SHELL_HEADER_PATH: &str = "shellext/strings.generated.h";
@@ -32,21 +29,44 @@ pub fn text(key: &'static str, lang: &str) -> &'static str {
         .unwrap_or(key)
 }
 
-/// JSON 문자열 리터럴 하나, 제어문자는 \u 로
-fn json_str(s: &str, out: &mut String) {
-    out.push('"');
+/// HTML 템플릿의 {{키}} → 그 언어의 문구, 모르는 키는 그대로, load_html 전에 한 번
+pub fn fill(template: &str, lang: &str) -> String {
+    let i = lang_index(lang);
+    let mut out = String::with_capacity(template.len() + 512);
+    let mut rest = template;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        match after.find("}}") {
+            Some(end) => {
+                let key = after[..end].trim();
+                match STRINGS.iter().find(|(k, _)| *k == key) {
+                    Some((_, v)) => html_escape(v[i], &mut out),
+                    None => out.push_str(&rest[start..start + 2 + end + 2]),
+                }
+                rest = &after[end + 2..];
+            }
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// 문구를 HTML 텍스트 자리에 넣을 때의 이스케이프
+pub fn html_escape(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
             c => out.push(c),
         }
     }
-    out.push('"');
 }
 
 /// C 와이드 문자열 리터럴 하나
@@ -60,46 +80,6 @@ fn c_str(s: &str, out: &mut String) {
         }
     }
     out.push('"');
-}
-
-/// 프런트 사전 본문, { langs: [{code,label}], strings: { 코드: { 키: 값 } } }
-pub fn locales_json() -> String {
-    let mut s = String::with_capacity(128 * 1024);
-    s.push_str("{\n  \"langs\": [\n");
-    for (i, code) in LANGS.iter().enumerate() {
-        s.push_str("    { \"code\": ");
-        json_str(code, &mut s);
-        s.push_str(", \"label\": ");
-        json_str(LANG_LABELS[i], &mut s);
-        s.push_str(" }");
-        if i + 1 < LANGS.len() {
-            s.push(',');
-        }
-        s.push('\n');
-    }
-    s.push_str("  ],\n  \"strings\": {\n");
-    for (i, code) in LANGS.iter().enumerate() {
-        s.push_str("    ");
-        json_str(code, &mut s);
-        s.push_str(": {\n");
-        for (j, (key, vals)) in STRINGS.iter().enumerate() {
-            s.push_str("      ");
-            json_str(key, &mut s);
-            s.push_str(": ");
-            json_str(vals[i], &mut s);
-            if j + 1 < STRINGS.len() {
-                s.push(',');
-            }
-            s.push('\n');
-        }
-        s.push_str("    }");
-        if i + 1 < LANGS.len() {
-            s.push(',');
-        }
-        s.push('\n');
-    }
-    s.push_str("  }\n}\n");
-    s
 }
 
 /// 셸 확장 메뉴 문구, (정본 키, C 필드명) 짝을 언어 순서로
@@ -239,13 +219,44 @@ mod tests {
         assert!(text("assoc.typeName", "ko").contains("{ext}"));
     }
 
-    /// 정본을 고치고 생성기를 돌리지 않으면 프런트와 셸 확장이 옛 문구로 남는다
+    /// 화면 HTML(app/ui/**/*.html)의 {{키}} 가 표에 없으면 화면에 키 문자열이 나온다
+    #[test]
+    fn 화면_html_의_키가_표에_있다() {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().map(|x| x == "html").unwrap_or(false) {
+                    out.push(p);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(&repo_root().join("app").join("ui"), &mut files);
+        assert!(!files.is_empty(), "app/ui 에 html 이 없다");
+        for f in files {
+            let src = std::fs::read_to_string(&f).unwrap();
+            let mut rest = src.as_str();
+            while let Some(i) = rest.find("{{") {
+                let after = &rest[i + 2..];
+                let Some(j) = after.find("}}") else { break };
+                let key = after[..j].trim();
+                assert!(
+                    STRINGS.iter().any(|(k, _)| *k == key),
+                    "{} 의 {{{{{key}}}}} 가 표에 없다",
+                    f.display()
+                );
+                rest = &after[j + 2..];
+            }
+        }
+        assert_eq!(fill("<b>{{common.close}}</b> {{없는키}}", "en"), "<b>Close</b> {{없는키}}");
+    }
+
+    /// 정본을 고치고 생성기를 돌리지 않으면 셸 확장이 옛 문구로 남는다
     #[test]
     fn 생성물이_정본과_같다() {
-        for (path, want) in [
-            (LOCALES_JSON_PATH, locales_json()),
-            (SHELL_HEADER_PATH, shell_header()),
-        ] {
+        for (path, want) in [(SHELL_HEADER_PATH, shell_header())] {
             let full = repo_root().join(path);
             let got = std::fs::read_to_string(&full)
                 .unwrap_or_else(|e| panic!("{path} 를 읽지 못했다: {e}"));

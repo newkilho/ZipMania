@@ -750,7 +750,7 @@ fn sevenzip_exe() -> PathBuf {
 fn binaries_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
-        .join("src-tauri")
+        .join("app")
         .join("binaries")
 }
 

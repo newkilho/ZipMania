@@ -1,0 +1,393 @@
+/* Extract window: form (folder browser + options) or the shared job view,
+   with password / conflict overlays on top. */
+
+.win {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.form, .job {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.form.hidden, .job.hidden {
+  display: none;
+}
+
+.pad {
+  padding: 16px 18px;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+h2 {
+  margin: 0 0 12px;
+}
+
+.desc {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.row.rad {
+  flex-wrap: wrap;
+}
+
+.lb {
+  flex: 0 0 76px;
+  color: var(--text-muted);
+}
+
+.check.disabled {
+  opacity: 0.5;
+}
+
+.check.sm {
+  color: var(--text-muted);
+}
+
+.start-error {
+  padding: 8px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--alert-bg);
+  color: var(--alert-text);
+}
+
+.start-error.hidden {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+/* ---------- folder picker ---------- */
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.address .lb {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+.address input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Form background = window color, only the browser (the input) is white. */
+.browser {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--tree-bg);
+}
+
+.quick {
+  flex: 0 0 auto;
+  width: 160px;
+  min-width: 0;
+  overflow: auto;
+  padding: 4px 0;
+  background: var(--tree-bg);
+}
+
+/* Same font and line height as the tree rows. */
+.qitem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  line-height: 18px;
+  color: var(--text);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.qitem:hover {
+  background: var(--btn-bg);
+}
+
+.qitem.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.qsep {
+  height: 1px;
+  margin: 4px 12px;
+  background: var(--border);
+}
+
+.qicon, .dicon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  object-fit: contain;
+}
+
+.qname, .dname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gutter {
+  flex: 0 0 5px;
+  cursor: col-resize;
+  background: color-mix(in srgb, var(--border) 40%, transparent);
+}
+
+.gutter:hover, .browser.dragging .gutter {
+  background: var(--accent);
+}
+
+.browser.dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.tree {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  padding: 4px 0;
+  background: var(--tree-bg);
+}
+
+/* Tree rows are flat siblings; depth is the left padding set from code. */
+.dnode {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 6px;
+  color: var(--text);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.dnode:hover {
+  background: var(--btn-bg);
+}
+
+.dnode.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.chev {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.chev img {
+  width: 16px;
+  height: 16px;
+  transition: transform 120ms ease;
+}
+
+.chev.open img {
+  transform: rotate(90deg);
+}
+
+.chev.none img {
+  display: none;
+}
+
+.dnode.active .chev {
+  color: var(--accent-contrast);
+}
+
+/* Context menu: [New folder], then the name input in the same place. */
+.menu {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: var(--dialog-shadow);
+}
+
+.menu.hidden {
+  display: none;
+}
+
+.menu-item {
+  padding: 6px 14px 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu-item:hover {
+  background: var(--btn-bg);
+}
+
+.menu-item.hidden {
+  display: none;
+}
+
+.menu-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.menu-name.hidden {
+  display: none;
+}
+
+.menu-name input {
+  width: 160px;
+  padding: 5px 8px;
+}
+
+.mbtn {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--btn-bg);
+  color: var(--text);
+}
+
+.mbtn:disabled {
+  opacity: 0.5;
+}
+
+.menu-error {
+  max-width: 220px;
+  padding: 0 4px;
+  color: var(--alert-text);
+  font-size: 12px;
+}
+
+.menu-error.hidden {
+  display: none;
+}
+
+/* ---------- overlays ---------- */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay .dialog {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay .actions {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.conflict-file {
+  margin: 0 0 6px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+
+.conflict-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.pw-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.pw-panel input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.warn-text {
+  margin: 0;
+  width: 100%;
+  color: var(--alert-text);
+}
+
+.warn-text.hidden {
+  display: none;
+}

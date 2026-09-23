@@ -1,6 +1,6 @@
 [package]
 name = "zm"
-version = "0.9.8"
+version = "2026.9.21"
 edition = "2021"
 rust-version = "1.88"
 description = "ZipMania console launcher"

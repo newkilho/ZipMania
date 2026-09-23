@@ -1,0 +1,552 @@
+//! 환경설정 창, 좌측 카테고리 + 우측 콘텐츠 + [초기화]/[닫기], 바꾸는 즉시 저장 + 전 창 통지
+//! 값의 정본은 settings.toml, 저장 직전에 파일을 다시 읽어 이 창이 편집하지 않는 필드를 보존
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use kilhoui::Document;
+use windows::Win32::Foundation::HWND;
+
+use crate::file_assoc::{self, DEFAULT_ASSOC_EXTS};
+use crate::settings::{self, Settings};
+use crate::update::language_from;
+use crate::wnd::Window;
+use crate::{ui, wnd};
+
+const CLASS: &str = "ZipManiaSettings";
+const WIDTH: i32 = 720;
+const HEIGHT: i32 = 520;
+
+struct State {
+    hwnd: HWND,
+    lang: String,
+    theme: String,
+    language: String,
+    extract_create_subfolder: bool,
+    extract_delete_after: bool,
+    extract_auto_close: bool,
+    extract_open_folder: bool,
+    shell_integration: bool,
+    file_assoc: HashSet<String>,
+    file_assoc_initialized: bool,
+    owners: HashMap<String, String>,
+    broken: HashSet<String>,
+    picking: Option<String>,
+    picker_opened: bool,
+    selected: String,
+}
+
+type Shared = Rc<RefCell<State>>;
+
+thread_local! {
+    static OPEN: RefCell<Option<HWND>> = const { RefCell::new(None) };
+}
+
+/// 열기, 이미 열려 있으면 앞으로
+pub fn open(owner: Option<HWND>) -> HWND {
+    if let Some(h) = OPEN.with(|o| *o.borrow()) {
+        if let Some(w) = wnd::get(h) {
+            w.focus();
+        }
+        return h;
+    }
+    let s = settings::load();
+    let lang = language_from(&s.language);
+    let mut st = State {
+        hwnd: HWND::default(),
+        lang: lang.clone(),
+        theme: String::new(),
+        language: String::new(),
+        extract_create_subfolder: true,
+        extract_delete_after: false,
+        extract_auto_close: false,
+        extract_open_folder: false,
+        shell_integration: false,
+        file_assoc: HashSet::new(),
+        file_assoc_initialized: false,
+        owners: HashMap::new(),
+        broken: HashSet::new(),
+        picking: None,
+        picker_opened: false,
+        selected: "general".into(),
+    };
+    apply_settings(&mut st, &s);
+    let shared: Shared = Rc::new(RefCell::new(st));
+
+    let title = zipmania_i18n::text("settings.title", &lang).to_string();
+    let win = wnd::create(
+        &wnd::Spec {
+            class: CLASS,
+            title: &title,
+            width: WIDTH,
+            height: HEIGHT,
+            min_width: 620,
+            min_height: 460,
+            resizable: true,
+            owner,
+        },
+        Some(Box::new(Handler { state: shared.clone() })),
+    );
+    let hwnd = win.hwnd;
+    shared.borrow_mut().hwnd = hwnd;
+    OPEN.with(|o| *o.borrow_mut() = Some(hwnd));
+
+    render(&win, &shared);
+    win.show();
+    refresh_assoc_status(&shared);
+    hwnd
+}
+
+struct Handler {
+    state: Shared,
+}
+
+impl wnd::Handler for Handler {
+    /// 선택 창에서 돌아왔을 때 뒷정리 + 결과 재읽기, 선택 창의 종료 시점은 알 수 없다
+    fn activate(&self, _win: &Window, active: bool) {
+        let opened = {
+            let mut s = self.state.borrow_mut();
+            let o = active && s.picker_opened;
+            if o {
+                s.picker_opened = false;
+            }
+            o
+        };
+        if opened {
+            crate::assoc_picker::finish();
+            refresh_assoc_status(&self.state);
+        }
+    }
+
+    fn destroyed(&self, _win: &Window) {
+        OPEN.with(|o| *o.borrow_mut() = None);
+    }
+
+    /// 다른 창이 바꾼 설정(지금은 없음), 테마만 따라간다
+    fn settings_changed(&self, win: &Window, s: &Settings) {
+        let theme = self.state.borrow().theme.clone();
+        if theme != s.theme {
+            self.state.borrow_mut().theme = s.theme.clone();
+            ui::apply_theme(&win.view, &ui::SETTINGS, ui::is_dark(&s.theme));
+        }
+    }
+}
+
+fn apply_settings(st: &mut State, s: &Settings) {
+    st.theme = s.theme.clone();
+    st.language = s.language.clone();
+    st.extract_create_subfolder = s.extract_create_subfolder;
+    st.extract_delete_after = s.extract_delete_after;
+    st.extract_auto_close = s.extract_auto_close;
+    st.extract_open_folder = s.extract_open_folder;
+    st.shell_integration = s.shell_integration;
+    // 저장 값에 목록 밖 확장자가 섞여도 화면에는 아는 것만
+    st.file_assoc = s
+        .file_assoc
+        .iter()
+        .filter(|e| DEFAULT_ASSOC_EXTS.contains(&e.as_str()))
+        .cloned()
+        .collect();
+    st.file_assoc_initialized = s.file_assoc_initialized;
+}
+
+/// HTML 의 동적 자리 채우기: 언어 목록, 확장자 행
+fn html(st: &State) -> String {
+    let mut langs = String::new();
+    for (code, label) in zipmania_i18n::LANGS.iter().zip(zipmania_i18n::LANG_LABELS.iter()) {
+        langs.push_str(&format!("<option value=\"{code}\">{label}</option>\n"));
+    }
+    let mut rows = String::new();
+    for ext in DEFAULT_ASSOC_EXTS {
+        rows.push_str(&format!(
+            "<div class=\"ext-row\"><label class=\"check ext\"><input type=\"checkbox\" data-ext=\"{ext}\"> <span class=\"name\">.{ext}</span></label><button class=\"tag hidden\" data-ext=\"{ext}\"></button></div>\n"
+        ));
+    }
+    let src = ui::SETTINGS
+        .html
+        .replace("<!--@lang-options-->", &langs)
+        .replace("<!--@assoc-rows-->", &rows);
+    zipmania_i18n::fill(&src, &st.lang)
+}
+
+/// 문서 적재 + 값 반영 + 리스너, 언어가 바뀌면 통째로 다시
+fn render(win: &Window, shared: &Shared) {
+    let (src, dark, title) = {
+        let st = shared.borrow();
+        (html(&st), ui::is_dark(&st.theme), t(&st, "settings.title").to_string())
+    };
+    win.set_title(&title);
+    let _ = win.view.load_html(&src);
+    ui::apply_theme(&win.view, &ui::SETTINGS, dark);
+    let doc = win.view.document();
+    sync_dom(&doc, &shared.borrow());
+    wire(doc, shared);
+}
+
+/// 창을 찾아 다시 그린다, 언어가 바뀌었을 때
+fn rerender(shared: &Shared) {
+    let hwnd = shared.borrow().hwnd;
+    if let Some(w) = wnd::get(hwnd) {
+        render(&w, shared);
+    }
+}
+
+fn t(st: &State, key: &'static str) -> &'static str {
+    zipmania_i18n::text(key, &st.lang)
+}
+
+/// 상태 → DOM(체크, 선택, 뱃지, 안내), 값이 바뀔 때마다
+fn sync_dom(doc: &Document<'_>, st: &State) {
+    set_checked(doc, "x-subfolder", st.extract_create_subfolder);
+    set_checked(doc, "x-delete", st.extract_delete_after);
+    set_checked(doc, "x-open", st.extract_open_folder);
+    set_checked(doc, "x-close", st.extract_auto_close);
+    set_checked(doc, "shell-menu", st.shell_integration);
+    set_checked(doc, "assoc-all", st.file_assoc.len() == DEFAULT_ASSOC_EXTS.len());
+    if let Some(sel) = doc.get_element_by_id("language") {
+        let _ = sel.set_value(&st.language);
+    }
+    if let Some(seg) = doc.get_element_by_id("theme") {
+        for b in seg.children() {
+            let on = b.attribute("data-theme").as_deref() == Some(st.theme.as_str());
+            b.class_list().set("on", on);
+        }
+    }
+    let mut blocked = 0;
+    if let Some(grid) = doc.get_element_by_id("ext-grid") {
+        for row in grid.children() {
+            let Some(input) = row.query_selector("input") else { continue };
+            let ext = input.attribute("data-ext").unwrap_or_default();
+            let on = st.file_assoc.contains(&ext);
+            input.set_checked(on);
+            let Some(tag) = row.query_selector(".tag") else { continue };
+            let other = st.owners.get(&ext);
+            let show = on && (other.is_some() || st.broken.contains(&ext));
+            tag.class_list().set("hidden", !show);
+            if show {
+                if on && other.is_some() {
+                    blocked += 1;
+                }
+                let hint = match other {
+                    Some(app) => t(st, "settings.assocPickerHint").replace("{app}", app),
+                    None => t(st, "settings.assocBrokenHint").to_string(),
+                };
+                let _ = tag.set_attribute("title", &hint);
+                let working = st.picking.as_deref() == Some(ext.as_str());
+                let _ = tag.set_text_content(t(
+                    st,
+                    if working { "settings.assocPickerWorking" } else { "settings.assocPickerForce" },
+                ));
+                tag.set_disabled(st.picking.is_some());
+            }
+        }
+    }
+    // 체크했는데 아무 일도 안 일어나는 확장자가 있을 때만 그 사실을 알린다
+    if let Some(note) = doc.get_element_by_id("assoc-blocked") {
+        note.class_list().set("hidden", blocked == 0);
+        let _ = note.set_text_content(
+            &t(st, "settings.assocBlockedNote").replace("{count}", &blocked.to_string()),
+        );
+    }
+    if let Some(b) = doc.get_element_by_id("btn-defaults") {
+        b.class_list().set("primary", blocked > 0);
+    }
+    show_pane(doc, &st.selected);
+}
+
+fn set_checked(doc: &Document<'_>, id: &str, on: bool) {
+    if let Some(e) = doc.get_element_by_id(id) {
+        e.set_checked(on);
+    }
+}
+
+fn show_pane(doc: &Document<'_>, id: &str) {
+    if let Some(cats) = doc.get_element_by_id("cats") {
+        for b in cats.children() {
+            let mine = b.attribute("data-cat").as_deref() == Some(id);
+            b.class_list().set("on", mine);
+            if mine {
+                if let Some(title) = doc.get_element_by_id("pane-title") {
+                    let _ = title.set_text_content(&b.text_content());
+                }
+            }
+        }
+    }
+    for p in doc.query_selector_all(".pane") {
+        let mine = p.attribute("data-pane").as_deref() == Some(id);
+        p.class_list().set("hidden", !mine);
+    }
+}
+
+fn set_error(doc: &Document<'_>, msg: &str) {
+    if let Some(e) = doc.get_element_by_id("error") {
+        let _ = e.set_text_content(msg);
+        e.class_list().set("hidden", msg.is_empty());
+    }
+}
+
+/// 현재 값 저장 + 전 창 통지, 저장 직전 파일 재읽기 후 병합(미편집 필드 보호)
+fn persist(doc: &Document<'_>, shared: &Shared) {
+    let (settings, err) = {
+        let st = shared.borrow();
+        let (mut s, trusted) = settings::load_checked();
+        if !trusted {
+            (s, Some("settings.toml 을 읽지 못해 저장하지 않았습니다".to_string()))
+        } else {
+            s.theme = st.theme.clone();
+            s.language = st.language.clone();
+            s.extract_create_subfolder = st.extract_create_subfolder;
+            s.extract_delete_after = st.extract_delete_after;
+            s.extract_auto_close = st.extract_auto_close;
+            s.extract_open_folder = st.extract_open_folder;
+            s.shell_integration = st.shell_integration;
+            // 순서를 목록 순으로 고정, 집합 순서로 파일이 매번 달라 보이는 것 방지
+            s.file_assoc = DEFAULT_ASSOC_EXTS
+                .iter()
+                .filter(|e| st.file_assoc.contains(**e))
+                .map(|e| e.to_string())
+                .collect();
+            s.file_assoc_initialized = st.file_assoc_initialized;
+            let err = settings::save(&s).err();
+            (s, err)
+        }
+    };
+    match err {
+        Some(e) => set_error(doc, &e),
+        None => {
+            set_error(doc, "");
+            wnd::broadcast_settings(&settings);
+        }
+    }
+}
+
+/// 확장자별로 지금 쥐고 있는 다른 프로그램, 우리를 가리키는데 등록이 없는 것
+fn refresh_assoc_status(shared: &Shared) {
+    let exts: Vec<String> = DEFAULT_ASSOC_EXTS.iter().map(|s| s.to_string()).collect();
+    let list = file_assoc::status(&exts);
+    let hwnd = {
+        let mut st = shared.borrow_mut();
+        st.owners.clear();
+        st.broken.clear();
+        for s in list {
+            if let Some(o) = s.other {
+                st.owners.insert(s.ext.clone(), o);
+            }
+            if s.broken {
+                st.broken.insert(s.ext);
+            }
+        }
+        st.hwnd
+    };
+    if let Some(w) = wnd::get(hwnd) {
+        sync_dom(&w.view.document(), &shared.borrow());
+    }
+}
+
+/// 파일 연결 = 저장 + 레지스트리 반영 + 사용자가 직접 정했다는 표시
+fn apply_assoc(doc: &Document<'_>, shared: &Shared) {
+    shared.borrow_mut().file_assoc_initialized = true;
+    persist(doc, shared);
+    let (wanted, lang) = {
+        let st = shared.borrow();
+        let wanted: Vec<String> = DEFAULT_ASSOC_EXTS
+            .iter()
+            .filter(|e| st.file_assoc.contains(**e))
+            .map(|e| e.to_string())
+            .collect();
+        (wanted, st.lang.clone())
+    };
+    if let Err(e) = file_assoc::sync(&wanted, &lang) {
+        set_error(doc, &e.to_string());
+    }
+    refresh_assoc_status(shared);
+}
+
+fn sync_shell(doc: &Document<'_>, enabled: bool) {
+    crate::shell_reg::sync_all(enabled, &crate::paths::install_root(), &crate::paths::shellext_dll_path(), false);
+    let _ = doc;
+}
+
+/// Windows 기본 앱 설정(ms-settings:defaultapps), 선택 창의 폴백
+fn open_default_apps(doc: &Document<'_>) {
+    use std::os::windows::process::CommandExt;
+    let r = std::process::Command::new("explorer")
+        .raw_arg("ms-settings:defaultapps")
+        .creation_flags(0x0800_0000)
+        .spawn();
+    if let Err(e) = r {
+        set_error(doc, &e.to_string());
+    }
+}
+
+/// 뱃지 클릭, 그 확장자의 [기본 앱 선택] 창, 실패하면 기본 앱 설정 전체로 폴백
+fn pick_default(doc: &Document<'_>, shared: &Shared, ext: &str) {
+    let hwnd = {
+        let mut st = shared.borrow_mut();
+        if st.picking.is_some() {
+            return;
+        }
+        st.picking = Some(ext.to_string());
+        st.hwnd
+    };
+    sync_dom(doc, &shared.borrow());
+    // 앵커 = 이 창 가운데, 숨긴 속성 창을 놓을 좌표
+    let anchor = match wnd::get(hwnd) {
+        Some(w) => {
+            let rc = w.rect();
+            ((rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2)
+        }
+        None => (0, 0),
+    };
+    let ok = crate::assoc_picker::show(ext, anchor);
+    if ok {
+        shared.borrow_mut().picker_opened = true;
+    } else {
+        open_default_apps(doc);
+    }
+    shared.borrow_mut().picking = None;
+    sync_dom(doc, &shared.borrow());
+}
+
+fn wire(doc: Document<'_>, shared: &Shared) {
+    // 카테고리
+    if let Some(cats) = doc.get_element_by_id("cats") {
+        let sh = shared.clone();
+        cats.on("click", move |ev| {
+            let Some(id) = ev.target().attribute("data-cat") else { return };
+            sh.borrow_mut().selected = id.clone();
+            show_pane(&doc, &id);
+        });
+    }
+    // 테마, 이벤트를 기다리지 않고 이 창에 먼저 적용
+    if let Some(seg) = doc.get_element_by_id("theme") {
+        let sh = shared.clone();
+        seg.on("click", move |ev| {
+            let Some(v) = ev.target().attribute("data-theme") else { return };
+            let hwnd = {
+                let mut st = sh.borrow_mut();
+                st.theme = v.clone();
+                st.hwnd
+            };
+            if let Some(w) = wnd::get(hwnd) {
+                ui::apply_theme(&w.view, &ui::SETTINGS, ui::is_dark(&v));
+            }
+            sync_dom(&doc, &sh.borrow());
+            persist(&doc, &sh);
+        });
+    }
+    // 언어, 문서를 새 언어로 다시 그린다
+    if let Some(sel) = doc.get_element_by_id("language") {
+        let sh = shared.clone();
+        sel.on("change", move |ev| {
+            let v = ev.target().value();
+            {
+                let mut st = sh.borrow_mut();
+                st.language = v.clone();
+                st.lang = language_from(&v);
+            }
+            persist(&doc, &sh);
+            rerender(&sh);
+        });
+    }
+    // 해제 기본값
+    for (id, field) in [
+        ("x-subfolder", 0usize),
+        ("x-delete", 1),
+        ("x-open", 2),
+        ("x-close", 3),
+    ] {
+        if let Some(cb) = doc.get_element_by_id(id) {
+            let sh = shared.clone();
+            cb.on("change", move |ev| {
+                let on = ev.target().is_checked();
+                {
+                    let mut st = sh.borrow_mut();
+                    match field {
+                        0 => st.extract_create_subfolder = on,
+                        1 => st.extract_delete_after = on,
+                        2 => st.extract_open_folder = on,
+                        _ => st.extract_auto_close = on,
+                    }
+                }
+                persist(&doc, &sh);
+            });
+        }
+    }
+    // 탐색기 통합 = 저장 + 레지스트리 반영
+    if let Some(cb) = doc.get_element_by_id("shell-menu") {
+        let sh = shared.clone();
+        cb.on("change", move |ev| {
+            let on = ev.target().is_checked();
+            sh.borrow_mut().shell_integration = on;
+            persist(&doc, &sh);
+            sync_shell(&doc, on);
+        });
+    }
+    // 파일 연결
+    if let Some(all) = doc.get_element_by_id("assoc-all") {
+        let sh = shared.clone();
+        all.on("change", move |ev| {
+            let on = ev.target().is_checked();
+            {
+                let mut st = sh.borrow_mut();
+                st.file_assoc = if on {
+                    DEFAULT_ASSOC_EXTS.iter().map(|s| s.to_string()).collect()
+                } else {
+                    HashSet::new()
+                };
+            }
+            apply_assoc(&doc, &sh);
+        });
+    }
+    if let Some(grid) = doc.get_element_by_id("ext-grid") {
+        let sh = shared.clone();
+        grid.on("change", move |ev| {
+            let target = ev.target();
+            let Some(ext) = target.attribute("data-ext") else { return };
+            let on = target.is_checked();
+            {
+                let mut st = sh.borrow_mut();
+                if on {
+                    st.file_assoc.insert(ext);
+                } else {
+                    st.file_assoc.remove(&ext);
+                }
+            }
+            apply_assoc(&doc, &sh);
+        });
+        let sh = shared.clone();
+        grid.on("click", move |ev| {
+            let target = ev.target();
+            if !target.class_list().contains("tag") {
+                return;
+            }
+            if let Some(ext) = target.attribute("data-ext") {
+                pick_default(&doc, &sh, &ext);
+            }
+        });
+    }
+    if let Some(b) = doc.get_element_by_id("btn-defaults") {
+        b.on("click", move |_| open_default_apps(&doc));
+    }
+    // 초기화, 모든 설정을 기본값으로 + 레지스트리도 함께 복원
+    if let Some(b) = doc.get_element_by_id("btn-reset") {
+        let sh = shared.clone();
+        b.on("click", move |_| {
+            {
+                let mut st = sh.borrow_mut();
+                let d = Settings::default();
+                apply_settings(&mut st, &d);
+                st.lang = language_from(&d.language);
+            }
+            persist(&doc, &sh);
+            sync_shell(&doc, false);
+            if let Err(e) = file_assoc::sync(&[], &sh.borrow().lang) {
+                set_error(&doc, &e.to_string());
+            }
+            rerender(&sh);
+            refresh_assoc_status(&sh);
+        });
+    }
+}

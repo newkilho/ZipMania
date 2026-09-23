@@ -105,7 +105,6 @@ zm l backup.7z.001                                                              
 ## 시스템 요구사항
 
 * Windows 10 이상
-* Microsoft WebView2 Runtime
 
 ## 만든 이
 

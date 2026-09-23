@@ -105,7 +105,6 @@ Total Commander 用户命令示例 — 命令 `ZipMania.exe`(进度窗口)或 `z
 ## 系统要求
 
 * Windows 10 或更高版本
-* Microsoft WebView2 Runtime
 
 ## 作者
 

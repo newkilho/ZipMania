@@ -1,0 +1,238 @@
+/* ZipMania common sheet: reset, window frame, shared controls.
+   Structure only. Every color/size token comes from skin/<name>/<theme>.css. */
+
+/* ---------- reset ---------- */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #app {
+  height: 100%;
+}
+
+html {
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.4;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* ---------- window frame ---------- */
+
+/* 1px accent line under the (always dark) caption. Content-side, so it is
+   the same on every window and follows the active state (G). */
+#app {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--window-border-active);
+  background: var(--bg);
+}
+
+:root.win-inactive #app {
+  border-top-color: var(--window-border-inactive);
+}
+
+.hidden {
+  display: none;
+}
+
+/* ---------- typography ---------- */
+
+h2, h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  padding: 7px 14px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--text);
+  cursor: default;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+}
+
+.btn.primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  filter: brightness(1.08);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+/* ---------- inputs ---------- */
+
+input[type=text], input[type=password], input[type=number], textarea, select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--text);
+  transition: border-color 120ms ease;
+}
+
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+input:disabled, select:disabled, textarea:disabled {
+  opacity: 0.5;
+}
+
+select {
+  height: 32px;
+  cursor: default;
+}
+
+/* Engine-owned popup for <select>, appended to <body> while open. */
+.ui-select-popup {
+  background: var(--btn-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  color: var(--text);
+  box-shadow: var(--dialog-shadow);
+}
+
+.ui-select-option {
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+
+.ui-select-option:hover,
+.ui-select-option.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.ui-select-option:disabled {
+  color: var(--text-muted);
+  background: transparent;
+}
+
+/* Engine-owned tooltip for title="". */
+.ui-tooltip {
+  background: var(--neutral-text);
+  color: var(--bg);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* ---------- checkbox / radio ---------- */
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  cursor: default;
+  line-height: 1.4;
+}
+
+input[type=checkbox], input[type=radio] {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--text-muted);
+  border-radius: 4px;
+  background: var(--btn-bg);
+  color: var(--accent-contrast);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+input[type=radio] {
+  border-radius: 8px;
+  color: var(--btn-bg);
+}
+
+input[type=checkbox]:checked, input[type=radio]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type=checkbox]:disabled, input[type=radio]:disabled {
+  opacity: 0.5;
+}
+
+/* ---------- segmented control ---------- */
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.segmented .seg {
+  padding: 6px 14px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--text);
+  cursor: default;
+}
+
+.segmented .seg:first-child {
+  border-left: none;
+}
+
+.segmented .seg:hover:not(.on) {
+  background: var(--surface);
+}
+
+.segmented .seg.on {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* ---------- status boxes ---------- */
+
+.error {
+  color: var(--alert-text);
+  background: var(--alert-bg);
+  padding: 8px 12px;
+  border-radius: 6px;
+}

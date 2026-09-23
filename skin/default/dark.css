@@ -1,0 +1,70 @@
+/* ZipMania default skin, dark theme.
+   Variables only: rules live in the app sheets (style.css, <screen>.css). */
+
+:root {
+  --font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-size: 13px;
+  --bg: #1e1e1e;
+  --surface: #252526;
+  --border: #3a3a3a;
+  --text: #e0e0e0;
+  --text-muted: #999999;
+  --btn-bg: #333333;
+  --accent: #3b82f6;
+  --accent-contrast: #ffffff;
+  --icon-archive: #5b9bf8;
+  --icon-glyph: #ffffff;
+  --scroll-thumb: #4a4a4a;
+  --scroll-thumb-hover: #6a6a6a;
+  --window-border-active: #4a4a4a;
+  --window-border-inactive: #4a4a4a;
+  --overlay-bg: rgb(0 0 0 / 45%);
+  --dialog-shadow: 0 8px 30px rgb(0 0 0 / 30%);
+  --toast-shadow: 0 10px 34px rgb(0 0 0 / 28%);
+  --preview-bg: #000000;
+  --tree-bg: #1e1e1e;
+  --progress-success: #2e7d32;
+  --ok-bg: #1e3524;
+  --ok-text: #a6e0ba;
+  --warn-bg: #3a2f1a;
+  --warn-text: #e6c88a;
+  --alert-bg: #3b1f1f;
+  --alert-text: #f7b4b4;
+  --neutral-bg: #2a2a2a;
+  --neutral-text: #cfcfcf;
+  /* Ocean toolbar effect rendered with the default blue palette.
+       Light mode only: the dark blocks below reset these to the flat toolbar. */
+  --toolbar-deep: #2563eb;
+  --toolbar-mid: var(--accent);
+  --toolbar-shallow: #60a5fa;
+  --toolbar-foam: #bfdbfe;
+  --toolbar-ink: #1e3a5f;
+  --toolbar-wave: url(toolbar-wave.svg);
+  --toolbar-bg: var(--surface);
+  --toolbar-layers: none, none, none;
+  --toolbar-edge: var(--border);
+  --toolbar-inset: none;
+  --toolbar-padding: 6px 10px;
+  --toolbar-btn-text: var(--text);
+  --toolbar-btn-shadow: none;
+  --toolbar-btn-icon: var(--accent);
+  --toolbar-btn-icon-filter: none;
+  --toolbar-btn-hover-bg: var(--btn-bg);
+  --toolbar-btn-hover-border: var(--border);
+  --toolbar-btn-on-bg: var(--accent);
+  --toolbar-btn-on-border: var(--accent);
+  --toolbar-btn-on-text: #ffffff;
+  --toolbar-btn-on-icon: #ffffff;
+  --toolbar-btn-on-shift: none;
+  --toolbar-btn-ink: #ffffff;
+  --toolbar-divider: var(--border);
+  /* none 또는 url("./images/name.webp") */
+  --skin-app-background: none;
+  --skin-toolbar-background: none;
+  --skin-sidebar-background: none;
+  --skin-content-background: none;
+  --skin-empty-background: none;
+  --skin-dialog-background: none;
+  --skin-background-size: cover;
+  --skin-background-position: center;
+}

@@ -105,7 +105,6 @@ Total Commander user command example — command `ZipMania.exe` (progress window
 ## Requirements
 
 * Windows 10 or later
-* Microsoft WebView2 Runtime
 
 ## Author
 

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{{settings.title}}</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<div id="app" class="settings">
+  <div class="main">
+    <aside class="sidebar">
+      <nav class="cats" id="cats">
+        <button class="cat on" data-cat="general">{{settings.catGeneral}}</button>
+        <button class="cat" data-cat="extract">{{settings.catExtract}}</button>
+        <button class="cat" data-cat="fileAssoc">{{settings.catFileAssoc}}</button>
+        <button class="cat" data-cat="shellMenu">{{settings.catShellMenu}}</button>
+      </nav>
+      <div class="side-actions">
+        <button class="btn" id="btn-reset">{{settings.reset}}</button>
+      </div>
+    </aside>
+
+    <section class="content">
+      <h2 class="pane-title" id="pane-title">{{settings.catGeneral}}</h2>
+      <hr>
+
+      <div class="pane" data-pane="general">
+        <div class="row">
+          <span class="label">{{settings.theme}}</span>
+          <div class="segmented" id="theme">
+            <button class="seg" data-theme="system">{{settings.themeSystem}}</button>
+            <button class="seg" data-theme="light">{{settings.themeLight}}</button>
+            <button class="seg" data-theme="dark">{{settings.themeDark}}</button>
+          </div>
+        </div>
+        <h3 class="pane-title sub">{{settings.catLanguage}}</h3>
+        <hr>
+        <div class="row">
+          <span class="label">{{settings.language}}</span>
+          <select id="language">
+            <option value="system">{{settings.languageSystem}}</option>
+            <!--@lang-options-->
+          </select>
+        </div>
+      </div>
+
+      <div class="pane hidden" data-pane="extract">
+        <label class="check"><input type="checkbox" id="x-subfolder"> {{settings.extractCreateSubfolder}}</label>
+        <label class="check"><input type="checkbox" id="x-delete"> {{settings.extractDeleteAfter}}</label>
+        <label class="check"><input type="checkbox" id="x-open"> {{settings.extractOpenFolder}}</label>
+        <label class="check"><input type="checkbox" id="x-close"> {{settings.extractAutoClose}}</label>
+      </div>
+
+      <div class="pane hidden" data-pane="fileAssoc">
+        <p class="desc">{{settings.assocDesc}}</p>
+        <label class="check all"><input type="checkbox" id="assoc-all"> {{settings.assocSelectAll}}</label>
+        <div class="ext-grid" id="ext-grid">
+          <!--@assoc-rows-->
+        </div>
+        <p class="note warn hidden" id="assoc-blocked"></p>
+        <div>
+          <button class="btn" id="btn-defaults">{{settings.assocOpenDefaults}}</button>
+        </div>
+      </div>
+
+      <div class="pane hidden" data-pane="shellMenu">
+        <label class="check"><input type="checkbox" id="shell-menu"> {{settings.shellMenuEnable}}</label>
+        <p class="muted">{{settings.shellMenuHint}}</p>
+      </div>
+
+      <div class="error hidden" id="error"></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

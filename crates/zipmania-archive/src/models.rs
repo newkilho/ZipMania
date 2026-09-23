@@ -1,4 +1,4 @@
-//! UI 직렬화 데이터 구조체, 이벤트 페이로드는 앱(src-tauri) 몫
+//! UI 직렬화 데이터 구조체, 이벤트 페이로드는 앱(app) 몫
 
 use serde::{Deserialize, Serialize};
 

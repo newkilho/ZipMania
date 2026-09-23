@@ -1,0 +1,195 @@
+/* Progress / result view (parts/job-view.html). One column: status row, bar,
+   info line, log, notice, options, buttons, all sharing the same left/right edge. */
+
+.job-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 16px 18px;
+  overflow: hidden;
+}
+
+.job-view .batch-of {
+  margin-left: auto;
+  padding-left: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.job-view .bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.job-view .fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+/* Finish colors follow the status row, so the bar stays meaningful on the done screen. */
+.job-view .fill.warn {
+  background: color-mix(in srgb, var(--warn-text) 55%, var(--warn-bg));
+}
+
+.job-view .fill.cancel {
+  background: var(--text-muted);
+}
+
+.job-view .fill.err {
+  background: color-mix(in srgb, var(--alert-text) 55%, var(--alert-bg));
+}
+
+.job-view .job-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Throughput on the left, speed / time / failures pushed to the right. */
+.job-view .job-meta .bytes {
+  margin-right: auto;
+}
+
+.job-view .job-meta .pct {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.job-view .job-meta .failed {
+  color: var(--alert-text);
+}
+
+/* Log takes the remaining height, same height while running and when done. */
+.job-view .job-log {
+  flex: 1 1 auto;
+  min-height: 90px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.job-view .log-line {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* The overwritten last line = file being processed, single line with ellipsis. */
+.job-view .log-line.now {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.job-view .result {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  min-height: 42px;
+}
+
+.job-view .result .r-ic {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.job-view .result .r-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Spinner while running, same size as the result glyph in the same slot.
+   steps(24) lets the engine skip frames between steps (KilhoUI CPU note). */
+.job-view .r-ic.spin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: job-spin 800ms steps(24) infinite;
+}
+
+@keyframes job-spin {
+  to { transform: rotate(360deg); }
+}
+
+.job-view .result.busy {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.job-view .result.ok {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.job-view .result.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.job-view .result.cancel {
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.job-view .result.err {
+  background: var(--alert-bg);
+  color: var(--alert-text);
+}
+
+.job-view .opts {
+  display: flex;
+  gap: 14px;
+}
+
+.job-view .opts.hidden {
+  display: none;
+}
+
+.job-view .check.sm {
+  color: var(--text-muted);
+}
+
+.job-view .job-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.job-view .start-error {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--alert-bg);
+  color: var(--alert-text);
+}
+
+.job-view .start-error.hidden {
+  display: none;
+}

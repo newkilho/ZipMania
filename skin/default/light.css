@@ -1,0 +1,73 @@
+/* ZipMania default skin, light theme.
+   Variables only: rules live in the app sheets (style.css, <screen>.css). */
+
+:root {
+  --font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-size: 13px;
+  --bg: #ffffff;
+  --surface: #f5f5f7;
+  --border: #e0e0e0;
+  --text: #1a1a1a;
+  --text-muted: #888888;
+  --btn-bg: #ffffff;
+  --accent: #3b82f6;
+  --accent-contrast: #ffffff;
+  --icon-archive: #3b82f6;
+  --icon-glyph: #ffffff;
+  --scroll-thumb: #dcdcdc;
+  --scroll-thumb-hover: #b4b4b4;
+  --window-border-active: #3d84dd;
+  --window-border-inactive: #6d6d6d;
+  --overlay-bg: rgb(0 0 0 / 45%);
+  --dialog-shadow: 0 8px 30px rgb(0 0 0 / 30%);
+  --toast-shadow: 0 10px 34px rgb(0 0 0 / 28%);
+  --preview-bg: #000000;
+  --tree-bg: #ffffff;
+  --progress-success: #2e7d32;
+  --ok-bg: #e6f4ea;
+  --ok-text: #1e6b34;
+  --warn-bg: #fdf3e0;
+  --warn-text: #8a5a12;
+  --alert-bg: #fde8e8;
+  --alert-text: #9b1c1c;
+  --neutral-bg: #f2f2f2;
+  --neutral-text: #666666;
+  /* Ocean toolbar effect rendered with the default blue palette.
+       Light mode only: the dark blocks below reset these to the flat toolbar. */
+  --toolbar-deep: #2563eb;
+  --toolbar-mid: var(--accent);
+  --toolbar-shallow: #60a5fa;
+  --toolbar-foam: #bfdbfe;
+  --toolbar-ink: #1e3a5f;
+  --toolbar-wave: url(toolbar-wave.svg);
+  --toolbar-bg: var(--toolbar-mid);
+  --toolbar-layers: 
+    var(--toolbar-wave),
+    radial-gradient(ellipse at 12% -30%, rgb(255 255 255 / 45%) 0%, rgb(255 255 255 / 0%) 60%),
+    linear-gradient(180deg, var(--toolbar-deep) 0%, var(--toolbar-mid) 48%, var(--toolbar-shallow) 100%);
+  --toolbar-edge: var(--toolbar-foam);
+  --toolbar-inset: none;
+  --toolbar-padding: 8px 10px 10px;
+  --toolbar-btn-text: #ffffff;
+  --toolbar-btn-shadow: 0 1px 2px rgb(15 23 42 / 45%);
+  --toolbar-btn-icon: #ffffff;
+  --toolbar-btn-icon-filter: drop-shadow(0 1px 1.5px rgb(15 23 42 / 40%));
+  --toolbar-btn-hover-bg: rgb(255 255 255 / 22%);
+  --toolbar-btn-hover-border: rgb(255 255 255 / 55%);
+  --toolbar-btn-on-bg: rgb(255 255 255 / 92%);
+  --toolbar-btn-on-border: #ffffff;
+  --toolbar-btn-on-text: var(--toolbar-ink);
+  --toolbar-btn-on-icon: var(--toolbar-deep);
+  --toolbar-btn-on-shift: translateY(1px);
+  --toolbar-btn-ink: var(--toolbar-ink);
+  --toolbar-divider: rgb(255 255 255 / 40%);
+  /* none 또는 url("./images/name.webp") */
+  --skin-app-background: none;
+  --skin-toolbar-background: none;
+  --skin-sidebar-background: none;
+  --skin-content-background: none;
+  --skin-empty-background: none;
+  --skin-dialog-background: none;
+  --skin-background-size: cover;
+  --skin-background-position: center;
+}

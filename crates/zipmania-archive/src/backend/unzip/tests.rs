@@ -240,7 +240,7 @@ mod cross {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("..")
                 .join("..")
-                .join("src-tauri")
+                .join("app")
                 .join("binaries")
                 .join("7z.dll"),
         )
@@ -250,7 +250,7 @@ mod cross {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("src-tauri")
+            .join("app")
             .join("binaries")
             .join("7z.exe")
     }
@@ -555,7 +555,7 @@ mod cross {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("..")
                 .join("..")
-                .join("src-tauri")
+                .join("app")
                 .join("binaries")
                 .join("7z.dll"),
         );
@@ -593,7 +593,7 @@ mod cross {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("..")
                 .join("..")
-                .join("src-tauri")
+                .join("app")
                 .join("binaries")
                 .join("7z.dll"),
         );

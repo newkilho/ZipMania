@@ -105,7 +105,6 @@ Total Commander のユーザーコマンド例 — コマンド `ZipMania.exe`(�
 ## 動作環境
 
 * Windows 10 以降
-* Microsoft WebView2 Runtime
 
 ## 作者
 

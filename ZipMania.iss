@@ -16,8 +16,6 @@
    ParseVersion(MyShellDll, Local[0], Local[1], Local[2], Local[3]), \
    Str(Local[0]) + "." + Str(Local[1]) + "." + Str(Local[2]) + "." + Str(Local[3])
 
-#include "D:\Component\InnoDependencyInstaller\CodeDependencies.iss"
-
 [Files]
 Source: "{#MyAppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}\zm.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -65,7 +63,7 @@ DisableStartupPrompt=true
 DisableProgramGroupPage=true
 Compression=lzma/ultra64
 UsePreviousAppDir=true
-DisableDirPage=auto
+DisableDirPage=true
 UserInfoPage=false
 ShowTasksTreeLines=false
 AlwaysShowDirOnReadyPage=false
@@ -197,12 +195,6 @@ begin
 
   if not ReleaseShellDll then
     RenameFile(ShellDllPath, OldPath);
-end;
-
-function InitializeSetup: Boolean;
-begin
-  Dependency_AddWebView2;
-  Result := True;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

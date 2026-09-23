@@ -3,13 +3,13 @@ fn main() {
     #[cfg(windows)]
     {
         let mut res = tauri_winres::WindowsResource::new();
-        res.set_icon("../../src-tauri/icons/icon.ico");
+        res.set_icon("../../app/icons/icon.ico");
         res.set("FileDescription", "ZipMania console launcher");
         res.set("ProductName", "ZipMania");
         res.set("OriginalFilename", "zm.exe");
         res.set("CompanyName", "Kilho.net");
         res.set("LegalCopyright", "Kilho.net");
         res.compile().expect("zm resource");
-        println!("cargo:rerun-if-changed=../../src-tauri/icons/icon.ico");
+        println!("cargo:rerun-if-changed=../../app/icons/icon.ico");
     }
 }

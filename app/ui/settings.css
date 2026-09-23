@@ -1,0 +1,168 @@
+/* Settings window: category list on the left, one pane on the right,
+   [Reset]/[Close] under the list. Values save as they change (no OK). */
+
+.settings {
+  height: 100%;
+}
+
+.settings .main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* ---------- sidebar ---------- */
+
+.settings .sidebar {
+  width: 150px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.settings .cats {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+  overflow-y: auto;
+}
+
+.settings .cat {
+  text-align: left;
+  padding: 8px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: default;
+}
+
+.settings .cat:hover:not(.on) {
+  background: var(--btn-bg);
+}
+
+.settings .cat.on {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.settings .side-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- content ---------- */
+
+.settings .content {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings .pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings .pane.hidden {
+  display: none;
+}
+
+.settings .pane-title.sub {
+  margin-top: 8px;
+}
+
+.settings .content hr {
+  margin: 0 0 2px;
+}
+
+.settings .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings select {
+  min-width: 150px;
+}
+
+.settings .desc {
+  line-height: 1.5;
+}
+
+/* "Select all" heads the list, so a line separates it from the items. */
+.settings .check.all {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+
+/* Ten extensions in three columns, two when the window is narrow.
+   The minimum width fits checkbox + name + the [not applied] badge on one line. */
+.settings .ext-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+/* One extension row = checkbox label + optional badge. The badge sits outside
+   the label: inside it, clicking the badge would also toggle the checkbox. */
+.settings .ext-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Fixed name width so badges line up across rows (.7z vs .bz2). */
+.settings .ext-row .name {
+  min-width: 3.4em;
+}
+
+/* Blocked extension: checked, but another program still opens it. Alert
+   colors, styled like a button because clicking opens the default-app picker. */
+.settings .tag {
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--alert-bg);
+  color: var(--alert-text);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+.settings .tag:hover:not(:disabled) {
+  border-color: currentColor;
+}
+
+.settings .tag:disabled {
+  opacity: 0.6;
+}
+
+.settings .note {
+  padding: 8px 10px;
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings .note.warn {
+  border-left-color: var(--warn-text);
+  color: var(--warn-text);
+}

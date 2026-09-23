@@ -1,0 +1,169 @@
+//! 화면 자원 조립, 시트 = style.css + 화면.css + skin/<테마>.css 한 장, HTML = 조각 끼우기 + {{키}} 치환 (D3.19)
+//! 파일은 전부 include_str 로 exe 안, 실행 위치에 기대지 않음
+
+use kilhoui::View;
+
+const STYLE: &str = include_str!("../ui/style.css");
+const JOB_CSS: &str = include_str!("../ui/job.css");
+const SKIN_LIGHT: &str = include_str!("../../skin/default/light.css");
+const SKIN_DARK: &str = include_str!("../../skin/default/dark.css");
+
+/// 공유 조각, <!--@part:이름--> 자리에 들어간다
+const PARTS: &[(&str, &str)] = &[("job-view", include_str!("../ui/parts/job-view.html"))];
+
+/// 화면 하나의 HTML/CSS 짝, css 는 순서대로 이어 붙는다
+pub struct Screen {
+    pub html: &'static str,
+    pub css: &'static [&'static str],
+}
+
+pub const SETTINGS: Screen = Screen {
+    html: include_str!("../ui/settings.html"),
+    css: &[include_str!("../ui/settings.css")],
+};
+
+pub const COMPRESS: Screen = Screen {
+    html: include_str!("../ui/compress.html"),
+    css: &[JOB_CSS, include_str!("../ui/compress.css")],
+};
+
+pub const EXTRACT: Screen = Screen {
+    html: include_str!("../ui/extract.html"),
+    css: &[JOB_CSS, include_str!("../ui/extract.css")],
+};
+
+pub const MAIN: Screen = Screen {
+    html: include_str!("../ui/main.html"),
+    css: &[include_str!("../ui/main.css")],
+};
+
+/// 설정의 theme(system/light/dark) → 실제 다크 여부
+pub fn is_dark(theme: &str) -> bool {
+    match theme {
+        "dark" => true,
+        "light" => false,
+        _ => os_dark_theme(),
+    }
+}
+
+/// OS 앱 테마(HKCU Personalize AppsUseLightTheme), 못 읽으면 라이트
+#[cfg(windows)]
+pub fn os_dark_theme() -> bool {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme"))
+        .map(|v| v == 0)
+        .unwrap_or(false)
+}
+#[cfg(not(windows))]
+pub fn os_dark_theme() -> bool {
+    false
+}
+
+/// 시트 한 장, 순서가 우선순위: 구조 → 화면 → 스킨 변수
+pub fn stylesheet(screen: &Screen, dark: bool) -> String {
+    let skin = if dark { SKIN_DARK } else { SKIN_LIGHT };
+    let mut s = String::with_capacity(STYLE.len() + skin.len() + 4096);
+    s.push_str(STYLE);
+    for css in screen.css {
+        s.push('\n');
+        s.push_str(css);
+    }
+    s.push('\n');
+    s.push_str(skin);
+    s
+}
+
+/// 테마 적용, DOM 유지(load_css 는 입력값을 남긴다), data-theme 은 CSS 의 테마 한정 규칙용
+pub fn apply_theme(view: &View, screen: &Screen, dark: bool) {
+    let _ = view.load_css(&stylesheet(screen, dark));
+    let doc = view.document();
+    doc.set_media(dark, false);
+    let _ = doc.root().set_attribute("data-theme", if dark { "dark" } else { "light" });
+}
+
+/// 화면 HTML 조립: 화면의 <!--@slot 이름--> … <!--@endslot--> 을 떼어 조각의 <!--@slot:이름--> 에 넣고
+/// <!--@part:이름--> 자리에 조각을 끼운 뒤 {{키}} 를 채운다, 문자열 단계라 DOM 은 하나
+pub fn html(screen: &Screen, lang: &str) -> String {
+    let mut src = screen.html.to_string();
+    let mut slots: Vec<(String, String)> = Vec::new();
+    while let Some(i) = src.find("<!--@slot ") {
+        let Some(name_end) = src[i..].find("-->") else { break };
+        let name = src[i + 10..i + name_end].trim().to_string();
+        let body_start = i + name_end + 3;
+        let Some(end_rel) = src[body_start..].find("<!--@endslot-->") else { break };
+        let body = src[body_start..body_start + end_rel].to_string();
+        src.replace_range(i..body_start + end_rel + "<!--@endslot-->".len(), "");
+        slots.push((name, body));
+    }
+    for (name, part) in PARTS {
+        let marker = format!("<!--@part:{name}-->");
+        if !src.contains(&marker) {
+            continue;
+        }
+        let mut filled = part.to_string();
+        for (slot, body) in &slots {
+            filled = filled.replace(&format!("<!--@slot:{slot}-->"), body);
+        }
+        src = src.replace(&marker, &filled);
+    }
+    zipmania_i18n::fill(&src, lang)
+}
+
+/// 화면이 쓰는 이미지 등록, 이름 = CSS/HTML 의 src 문자열 그대로
+pub fn register_images(view: &View) {
+    let doc = view.document();
+    const ICONS: &[(&str, &[u8])] = &[
+        ("chevron.svg", include_bytes!("../ui/icons/chevron.svg")),
+        ("chevron-down.svg", include_bytes!("../ui/icons/chevron-down.svg")),
+        ("tb-open.svg", include_bytes!("../ui/icons/tb-open.svg")),
+        ("tb-extract.svg", include_bytes!("../ui/icons/tb-extract.svg")),
+        ("tb-new.svg", include_bytes!("../ui/icons/tb-new.svg")),
+        ("tb-add.svg", include_bytes!("../ui/icons/tb-add.svg")),
+        ("tb-remove.svg", include_bytes!("../ui/icons/tb-remove.svg")),
+        ("tb-test.svg", include_bytes!("../ui/icons/tb-test.svg")),
+        ("tb-scan.svg", include_bytes!("../ui/icons/tb-scan.svg")),
+        ("tb-flat.svg", include_bytes!("../ui/icons/tb-flat.svg")),
+        ("tb-settings.svg", include_bytes!("../ui/icons/tb-settings.svg")),
+        ("tb-extract-ink.svg", include_bytes!("../ui/icons/tb-extract-ink.svg")),
+        ("tb-new-ink.svg", include_bytes!("../ui/icons/tb-new-ink.svg")),
+        ("tb-add-ink.svg", include_bytes!("../ui/icons/tb-add-ink.svg")),
+        ("tb-remove-ink.svg", include_bytes!("../ui/icons/tb-remove-ink.svg")),
+        ("tb-test-ink.svg", include_bytes!("../ui/icons/tb-test-ink.svg")),
+        ("tb-scan-ink.svg", include_bytes!("../ui/icons/tb-scan-ink.svg")),
+        ("empty-archive.svg", include_bytes!("../ui/icons/empty-archive.svg")),
+        ("toolbar-wave.svg", include_bytes!("../ui/icons/toolbar-wave.svg")),
+    ];
+    for (name, bytes) in ICONS {
+        let _ = doc.set_image(name, bytes);
+    }
+    if let Some(png) = crate::sysicon::icon_png("", true) {
+        let _ = doc.set_image("sys-folder.png", &png);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 조각과 슬롯이 제자리에 들어가고 표식은 남지 않는다
+    #[test]
+    fn 조각과_슬롯_조립() {
+        let out = html(&EXTRACT, "en");
+        assert!(out.contains("id=\"job-view\""), "job-view 조각이 안 들어갔다");
+        assert!(out.contains("id=\"after-close\""), "options 슬롯이 비었다");
+        assert!(out.contains("id=\"btn-job-close\""), "actions 슬롯이 비었다");
+        for marker in ["<!--@part", "<!--@slot", "<!--@endslot", "{{"] {
+            assert!(!out.contains(marker), "{marker} 가 남았다");
+        }
+        // 슬롯 본문은 한 번만(조각 안), 화면 쪽 정의 자리에는 없다
+        assert_eq!(out.matches("id=\"after-close\"").count(), 1);
+        let c = html(&COMPRESS, "ko");
+        assert!(c.contains("id=\"job-view\"") && c.contains("id=\"btn-job-close\""));
+        assert!(!c.contains("{{"));
+        let m = html(&MAIN, "en");
+        assert!(m.contains("id=\"vrows\"") && !m.contains("{{"));
+    }
+}
