@@ -21,7 +21,7 @@ use windows::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi, SetProcessDpiAwarenessContext,
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::settings::Settings;
@@ -35,6 +35,7 @@ pub struct Spec<'a> {
     pub min_width: i32,
     pub min_height: i32,
     pub resizable: bool,
+    pub dialog: bool,
     pub owner: Option<HWND>,
 }
 
@@ -105,7 +106,8 @@ pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-fn register_class(class: &'static str) {
+/// with_icon = 캡션/작업 표시줄 아이콘, dialog 창은 없음
+fn register_class(class: &'static str, with_icon: bool) {
     let already = CLASSES.with(|c| c.borrow().contains(&class));
     if already {
         return;
@@ -114,7 +116,7 @@ fn register_class(class: &'static str) {
         let inst = GetModuleHandleW(None).unwrap_or_default();
         let name = wide(class);
         // 리소스 ID 1 = build.rs 가 넣은 앱 아이콘
-        let icon = LoadIconW(Some(inst.into()), PCWSTR(1 as *const u16)).unwrap_or_default();
+        let icon = if with_icon { LoadIconW(Some(inst.into()), PCWSTR(1 as *const u16)).unwrap_or_default() } else { HICON::default() };
         let wc = WNDCLASSW {
             style: WNDCLASS_STYLES(0),
             lpfnWndProc: Some(wndproc),
@@ -135,18 +137,25 @@ fn register_class(class: &'static str) {
 /// 숨긴 창 + View, 부르는 쪽이 html/css 를 싣고 wire 한 뒤 show 한다
 /// owner 가 있으면 모달 = 열린 동안 owner 비활성, 파괴 시 복구(WM_DESTROY)
 pub fn create(spec: &Spec, handler: Option<Box<dyn Handler>>) -> Rc<Window> {
-    register_class(spec.class);
-    let style = if spec.resizable {
-        WS_OVERLAPPEDWINDOW
-    } else {
-        WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
-    };
+    register_class(spec.class, !spec.dialog);
+    // dialog = 닫기 버튼만, 캡션 아이콘 없음(WS_EX_DLGMODALFRAME)
+    let mut style = WS_CAPTION | WS_SYSMENU;
+    if spec.resizable {
+        style |= WS_THICKFRAME;
+    }
+    if !spec.dialog {
+        style |= WS_MINIMIZEBOX;
+        if spec.resizable {
+            style |= WS_MAXIMIZEBOX;
+        }
+    }
+    let ex = if spec.dialog { WS_EX_DLGMODALFRAME } else { WINDOW_EX_STYLE(0) };
     let hwnd = unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
         let cls = wide(spec.class);
         let title = wide(spec.title);
         CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            ex,
             PCWSTR(cls.as_ptr()),
             PCWSTR(title.as_ptr()),
             style,
@@ -172,7 +181,7 @@ pub fn create(spec: &Spec, handler: Option<Box<dyn Handler>>) -> Rc<Window> {
             right: (spec.width as f32 * scale) as i32,
             bottom: (spec.height as f32 * scale) as i32,
         };
-        let _ = AdjustWindowRectExForDpi(&mut rc, style, false, WINDOW_EX_STYLE(0), dpi);
+        let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
         let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
         let area = match spec.owner {
             Some(owner) if IsWindowVisible(owner).as_bool() => {
@@ -355,8 +364,9 @@ impl Window {
             let dpi = GetDpiForWindow(self.hwnd);
             let scale = dpi as f32 / 96.0;
             let style = WINDOW_STYLE(GetWindowLongPtrW(self.hwnd, GWL_STYLE) as u32);
+            let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE) as u32);
             let mut rc = RECT { left: 0, top: 0, right: (w as f32 * scale) as i32, bottom: (h as f32 * scale) as i32 };
-            let _ = AdjustWindowRectExForDpi(&mut rc, style, false, WINDOW_EX_STYLE(0), dpi);
+            let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
             let (ww, wh) = (rc.right - rc.left, rc.bottom - rc.top);
             let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
             let _ = GetMonitorInfoW(MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
@@ -474,13 +484,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     let dpi = GetDpiForWindow(hwnd);
                     let scale = dpi as f32 / 96.0;
                     let style = WINDOW_STYLE(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32);
+                    let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32);
                     let mut rc = RECT {
                         left: 0,
                         top: 0,
                         right: (mw as f32 * scale) as i32,
                         bottom: (mh as f32 * scale) as i32,
                     };
-                    let _ = AdjustWindowRectExForDpi(&mut rc, style, false, WINDOW_EX_STYLE(0), dpi);
+                    let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
                     let mmi = &mut *(lp.0 as *mut MINMAXINFO);
                     mmi.ptMinTrackSize.x = rc.right - rc.left;
                     mmi.ptMinTrackSize.y = rc.bottom - rc.top;
@@ -491,7 +502,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_ACTIVATE => {
             let active = (wp.0 & 0xFFFF) != 0;
             if let Some(w) = window_of(hwnd) {
-                w.view.document().root().class_list().set("win-inactive", !active);
                 w.handler.activate(&w, active);
             }
             LRESULT(0)
@@ -517,11 +527,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_SETFOCUS => {
             // 키보드는 뷰(자식 창)가 받는다, 창이 포커스를 받으면 뷰로 넘긴다
-            let cls = wide("KilhoUIView");
-            if let Ok(child) = FindWindowExW(Some(hwnd), None, PCWSTR(cls.as_ptr()), PCWSTR::null()) {
-                if !child.0.is_null() {
-                    let _ = SetFocus(Some(child));
-                }
+            if let Some(w) = window_of(hwnd) {
+                w.view.take_focus();
             }
             LRESULT(0)
         }

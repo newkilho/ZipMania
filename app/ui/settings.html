@@ -14,7 +14,6 @@
         <button class="cat on" data-cat="general">{{settings.catGeneral}}</button>
         <button class="cat" data-cat="extract">{{settings.catExtract}}</button>
         <button class="cat" data-cat="fileAssoc">{{settings.catFileAssoc}}</button>
-        <button class="cat" data-cat="shellMenu">{{settings.catShellMenu}}</button>
       </nav>
       <div class="side-actions">
         <button class="btn" id="btn-reset">{{settings.reset}}</button>
@@ -22,9 +21,11 @@
     </aside>
 
     <section class="content">
-      <h2 class="pane-title" id="pane-title">{{settings.catGeneral}}</h2>
-      <hr>
+      <header class="pane-head">
+        <h2 class="pane-title" id="pane-title">{{settings.catGeneral}}</h2>
+      </header>
 
+      <div class="panes">
       <div class="pane" data-pane="general">
         <div class="row">
           <span class="label">{{settings.theme}}</span>
@@ -34,14 +35,19 @@
             <button class="seg" data-theme="dark">{{settings.themeDark}}</button>
           </div>
         </div>
-        <h3 class="pane-title sub">{{settings.catLanguage}}</h3>
-        <hr>
         <div class="row">
           <span class="label">{{settings.language}}</span>
           <select id="language">
             <option value="system">{{settings.languageSystem}}</option>
             <!--@lang-options-->
           </select>
+        </div>
+        <div class="item">
+          <label class="row">
+            <span class="label">{{settings.shellMenuEnable}}</span>
+            <input type="checkbox" id="shell-menu">
+          </label>
+          <p class="muted hint">{{settings.shellMenuHint}}</p>
         </div>
       </div>
 
@@ -52,7 +58,7 @@
         <label class="check"><input type="checkbox" id="x-close"> {{settings.extractAutoClose}}</label>
       </div>
 
-      <div class="pane hidden" data-pane="fileAssoc">
+      <div class="pane assoc hidden" data-pane="fileAssoc">
         <p class="desc">{{settings.assocDesc}}</p>
         <label class="check all"><input type="checkbox" id="assoc-all"> {{settings.assocSelectAll}}</label>
         <div class="ext-grid" id="ext-grid">
@@ -64,12 +70,8 @@
         </div>
       </div>
 
-      <div class="pane hidden" data-pane="shellMenu">
-        <label class="check"><input type="checkbox" id="shell-menu"> {{settings.shellMenuEnable}}</label>
-        <p class="muted">{{settings.shellMenuHint}}</p>
-      </div>
-
       <div class="error hidden" id="error"></div>
+      </div>
     </section>
   </div>
 </div>

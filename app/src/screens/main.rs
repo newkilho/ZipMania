@@ -135,6 +135,7 @@ struct State {
     loading: bool,
     tree: Vec<TreeRow>,
     expanded: HashSet<String>,
+    tree_focus: bool,
     list: VList,
     icons: HashSet<String>,
     // 미리보기
@@ -454,6 +455,7 @@ fn new_state(is_main: bool) -> Shared {
         loading: false,
         tree: Vec::new(),
         expanded: HashSet::new(),
+        tree_focus: false,
         list: VList::new("files", "vspacer", "vrows"),
         icons: HashSet::new(),
         preview_path: None,
@@ -493,6 +495,7 @@ fn create_window(shared: &Shared, title: &str, show: bool) -> HWND {
             min_width: wingeom::MIN_W,
             min_height: wingeom::MIN_H,
             resizable: true,
+            dialog: false,
             owner: None,
         },
         Some(Box::new(Handler { state: shared.clone() })),
@@ -1331,14 +1334,23 @@ fn reload_entries(shared: &Shared) {
 }
 
 fn navigate_to(doc: &Document<'_>, shared: &Shared, path: &str) {
+    navigate(doc, shared, path, true);
+}
+
+/// 폴더 이동, open_self = 그 폴더 자신도 펼침(트리 키 이동은 false)
+fn navigate(doc: &Document<'_>, shared: &Shared, path: &str, open_self: bool) {
     {
         let mut st = shared.borrow_mut();
+        let keep_closed = !open_self && !st.expanded.contains(path);
         st.current = path.to_string();
         st.flat = false;
         st.selected.clear();
         st.anchor = None;
         st.cursor = None;
         st.reveal_current();
+        if keep_closed {
+            st.expanded.remove(path);
+        }
         st.recompute_tree();
         st.recompute_rows();
     }
@@ -1346,6 +1358,102 @@ fn navigate_to(doc: &Document<'_>, shared: &Shared, path: &str) {
         f.scroll_to(0.0, 0.0);
     }
     after_view_change(doc, shared);
+}
+
+/// 폴더 트리 키 처리(위아래 이동, 왼쪽 접기/부모, 오른쪽 펼치기/첫 자식), 처리했으면 true
+fn tree_key(doc: &Document<'_>, shared: &Shared, code: u32) -> bool {
+    let (total, cur, page) = {
+        let st = shared.borrow();
+        let cur = if st.flat { None } else { st.tree.iter().position(|r| r.path == st.current) };
+        (st.tree.len(), cur, tree_page(doc))
+    };
+    if total == 0 {
+        return false;
+    }
+    let next = match code {
+        key::DOWN => cur.map(|c| (c + 1).min(total - 1)).unwrap_or(0),
+        key::UP => cur.map(|c| c.saturating_sub(1)).unwrap_or(0),
+        key::PAGE_DOWN => cur.map(|c| (c + page).min(total - 1)).unwrap_or(0),
+        key::PAGE_UP => cur.map(|c| c.saturating_sub(page)).unwrap_or(0),
+        key::HOME => 0,
+        key::END => total - 1,
+        key::LEFT | key::RIGHT => {
+            let Some(c) = cur else { return false };
+            let (row, parent) = {
+                let st = shared.borrow();
+                let row = st.tree[c].clone();
+                let parent = st.tree[..c].iter().rposition(|r| r.depth + 1 == row.depth);
+                (row, parent)
+            };
+            if code == key::RIGHT {
+                if !row.has_children {
+                    return true;
+                }
+                if !row.expanded {
+                    set_expanded(doc, shared, &row.path, true);
+                    return true;
+                }
+                (c + 1).min(total - 1)
+            } else if row.expanded && row.depth > 0 {
+                set_expanded(doc, shared, &row.path, false);
+                return true;
+            } else {
+                match parent {
+                    Some(p) => p,
+                    None => return true,
+                }
+            }
+        }
+        _ => return false,
+    };
+    if cur != Some(next) {
+        let path = shared.borrow().tree[next].path.clone();
+        navigate(doc, shared, &path, false);
+    }
+    reveal_tree_node(doc, shared);
+    true
+}
+
+/// 트리 노드 펼침/접기
+fn set_expanded(doc: &Document<'_>, shared: &Shared, path: &str, on: bool) {
+    {
+        let mut st = shared.borrow_mut();
+        if on {
+            st.expanded.insert(path.to_string());
+        } else {
+            st.expanded.remove(path);
+        }
+        st.recompute_tree();
+    }
+    render_tree(doc, shared);
+    reveal_tree_node(doc, shared);
+}
+
+/// 트리 한 화면 행 수
+fn tree_page(doc: &Document<'_>) -> usize {
+    let Some(tree) = doc.get_element_by_id("tree") else { return 1 };
+    let h = tree.bounding_rect().h;
+    let row = tree.children().next().map(|c| c.bounding_rect().h).unwrap_or(0.0);
+    if row <= 0.0 {
+        return 1;
+    }
+    ((h / row) as usize).saturating_sub(1).max(1)
+}
+
+/// 현재 폴더 노드를 트리 보이는 자리로
+fn reveal_tree_node(doc: &Document<'_>, shared: &Shared) {
+    let idx = {
+        let st = shared.borrow();
+        if st.flat {
+            return;
+        }
+        st.tree.iter().position(|r| r.path == st.current)
+    };
+    let Some(idx) = idx else { return };
+    let Some(tree) = doc.get_element_by_id("tree") else { return };
+    if let Some(node) = tree.children().nth(idx) {
+        node.scroll_into_view();
+    }
 }
 
 fn toggle_flat(doc: &Document<'_>, shared: &Shared) {
@@ -2217,6 +2325,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
         });
         let sh = shared.clone();
         tree.on("mousedown", move |ev| {
+            sh.borrow_mut().tree_focus = true;
             if ev.button() != 2 {
                 return;
             }
@@ -2259,6 +2368,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
         files.on("scroll", move |_| render_rows(&doc, &sh));
         let sh = shared.clone();
         files.on("mousedown", move |ev| {
+            sh.borrow_mut().tree_focus = false;
             let target = ev.target();
             if row_index_of(target).is_some() {
                 return;
@@ -2296,6 +2406,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
     if let Some(pool) = el("vrows") {
         let sh = shared.clone();
         pool.on("mousedown", move |ev| {
+            sh.borrow_mut().tree_focus = false;
             let Some(idx) = row_index_of(ev.target()) else { return };
             let (mx, my) = ev.mouse();
             if ev.button() == 2 {
@@ -2493,6 +2604,18 @@ fn wire(doc: Document<'_>, shared: &Shared) {
                 return;
             }
             if sh.borrow().archive.is_none() {
+                return;
+            }
+            if code == key::TAB && m & (mods::CTRL | mods::ALT) == 0 {
+                ev.prevent_default();
+                let mut st = sh.borrow_mut();
+                st.tree_focus = !st.tree_focus;
+                return;
+            }
+            if sh.borrow().tree_focus {
+                if tree_key(&doc, &sh, code) {
+                    ev.prevent_default();
+                }
                 return;
             }
             if m & mods::CTRL != 0 && code == 'A' as u32 {

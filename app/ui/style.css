@@ -38,7 +38,7 @@ button, input, select, textarea {
   background: var(--bg);
 }
 
-:root.win-inactive #app {
+:root.ui-window-inactive #app {
   border-top-color: var(--window-border-inactive);
 }
 
@@ -49,7 +49,7 @@ button, input, select, textarea {
 /* ---------- typography ---------- */
 
 h2, h3 {
-  font-size: 13px;
+  font-size: inherit;
   font-weight: 600;
 }
 

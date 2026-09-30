@@ -15,8 +15,8 @@ use crate::wnd::Window;
 use crate::{ui, wnd};
 
 const CLASS: &str = "ZipManiaSettings";
-const WIDTH: i32 = 720;
-const HEIGHT: i32 = 520;
+const WIDTH: i32 = 780;
+const HEIGHT: i32 = 560;
 
 struct State {
     hwnd: HWND,
@@ -84,6 +84,7 @@ pub fn open(owner: Option<HWND>) -> HWND {
             min_width: 620,
             min_height: 460,
             resizable: true,
+            dialog: true,
             owner,
         },
         Some(Box::new(Handler { state: shared.clone() })),
@@ -444,6 +445,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             {
                 let mut st = sh.borrow_mut();
                 st.language = v.clone();
+                crate::update::clear_lang_override();
                 st.lang = language_from(&v);
             }
             persist(&doc, &sh);

@@ -33,6 +33,10 @@ mod wingeom;
 mod wnd;
 
 fn main() {
+    // --lang xx = 이번 실행만 그 언어, 오류 보고 언어에도 쓰이므로 가장 먼저, 경로로 오인되지 않게 argv 에서 제거 (U7)
+    let mut argv: Vec<String> = std::env::args().collect();
+    update::take_lang_switch(&mut argv);
+
     // 패닉, 네이티브 크래시 기록, 되도록 이르게 걸어야 그 뒤의 사고부터 남는다
     except::install();
 
@@ -42,7 +46,6 @@ fn main() {
     }
 
     // /inst, /uninst 는 창 없이 처리하고 끝낸다
-    let argv: Vec<String> = std::env::args().collect();
     if let Some(code) = maintenance::run(&argv) {
         std::process::exit(code);
     }

@@ -3,7 +3,7 @@
 
 :root {
   --font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-size: 13px;
+  --font-size: 12px;
   --bg: #1e1e1e;
   --surface: #252526;
   --border: #3a3a3a;
@@ -32,6 +32,8 @@
   --alert-text: #f7b4b4;
   --neutral-bg: #2a2a2a;
   --neutral-text: #cfcfcf;
+  --nav-on-bg: #1f3a5a;
+  --nav-on-border: #35608f;
   /* Ocean toolbar effect rendered with the default blue palette.
        Light mode only: the dark blocks below reset these to the flat toolbar. */
   --toolbar-deep: #2563eb;

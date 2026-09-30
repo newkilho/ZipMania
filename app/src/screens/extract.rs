@@ -176,6 +176,7 @@ pub fn open(ctx: ExtractContext, owner: Option<HWND>) -> HWND {
             min_width: 560,
             min_height: 420,
             resizable: true,
+            dialog: false,
             owner,
         },
         Some(Box::new(Handler { state: shared.clone() })),

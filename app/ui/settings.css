@@ -1,5 +1,6 @@
 /* Settings window: category list on the left, one pane on the right,
-   [Reset]/[Close] under the list. Values save as they change (no OK). */
+   [Reset] under the list. Values save as they change (no OK).
+   Shared settings form layout, same as KPlayer (G). */
 
 .settings {
   height: 100%;
@@ -13,12 +14,14 @@
 
 /* ---------- sidebar ---------- */
 
+/* Menu column after KPlayer: same background as the page, one divider line,
+   centered items, the selected one in a light rounded box. */
 .settings .sidebar {
-  width: 150px;
+  width: 120px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
+  background: var(--bg);
   border-right: 1px solid var(--border);
 }
 
@@ -26,34 +29,32 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 8px 0;
+  gap: 12px;
+  padding: 8px 7px 8px 8px;
   overflow-y: auto;
 }
 
 .settings .cat {
-  text-align: left;
-  padding: 8px 16px;
-  border: none;
+  height: 32px;
+  flex-shrink: 0;
+  text-align: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
   background: transparent;
   color: var(--text);
   cursor: default;
 }
 
-.settings .cat:hover:not(.on) {
-  background: var(--btn-bg);
-}
-
+.settings .cat:hover,
 .settings .cat.on {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--nav-on-bg);
+  border-color: var(--nav-on-border);
 }
 
 .settings .side-actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-top: 1px solid var(--border);
+  padding: 8px 7px 12px 8px;
 }
 
 /* ---------- content ---------- */
@@ -61,16 +62,44 @@
 .settings .content {
   flex: 1;
   min-width: 0;
-  padding: 16px 20px;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
 
+/* Page title bar: bold title, full-width line under it. */
+.settings .pane-head {
+  height: 56px;
+  flex-shrink: 0;
+  padding: 18px 24px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings .pane-head .pane-title {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 25px;
+}
+
+.settings .panes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* One setting per 28px line, 12px apart (40px pitch): label left,
+   control right and centered on the line. */
 .settings .pane {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+/* Extension grid page keeps its own spacing: it is not a list of setting lines. */
+.settings .pane.assoc {
   gap: 14px;
 }
 
@@ -78,12 +107,16 @@
   display: none;
 }
 
-.settings .pane-title.sub {
-  margin-top: 8px;
+.settings .pane .row,
+.settings .pane > .check {
+  height: 28px;
 }
 
-.settings .content hr {
-  margin: 0 0 2px;
+/* A line with a gray note under it: the note joins that line's cell. */
+.settings .item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .settings .row {
@@ -94,7 +127,7 @@
 }
 
 .settings select {
-  min-width: 150px;
+  width: 170px;
 }
 
 .settings .desc {

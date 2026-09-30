@@ -309,6 +309,7 @@ pub fn open(launch: CompressLaunch, owner: Option<HWND>) -> HWND {
             min_width: FORM_MIN.0,
             min_height: FORM_MIN.1,
             resizable: true,
+            dialog: false,
             owner,
         },
         Some(Box::new(Handler { state: shared.clone() })),

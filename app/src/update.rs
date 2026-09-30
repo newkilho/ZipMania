@@ -133,8 +133,44 @@ pub fn language() -> String {
     language_from(&crate::settings::load().language)
 }
 
-/// 설정값(system/ko/en) → 언어 코드, 설치/제거 훅에서도 사용
+/// --lang 강제 언어, 이번 실행만(설정 미저장) (U7)
+static LANG_OVERRIDE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// argv 의 --lang <코드> 제거 + 강제 언어 등록
+pub fn take_lang_switch(argv: &mut Vec<String>) {
+    if let Some(code) = split_lang(argv) {
+        *LANG_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
+    }
+}
+
+/// argv 에서 --lang <코드> 제거 → 마지막 코드, 값 없는 --lang 은 제거만
+fn split_lang(argv: &mut Vec<String>) -> Option<String> {
+    let mut code = None;
+    while let Some(i) = argv.iter().position(|a| a.eq_ignore_ascii_case("--lang")) {
+        let value = argv.get(i + 1).filter(|v| !v.starts_with('-')).cloned();
+        argv.drain(i..i + 1 + value.is_some() as usize);
+        if let Some(c) = value.map(|v| normalize(&v)).filter(|c| !c.is_empty()) {
+            code = Some(c);
+        }
+    }
+    code
+}
+
+/// 강제 언어 해제, 환경설정에서 언어를 고른 순간
+pub fn clear_lang_override() {
+    *LANG_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// 언어 코드 두 자리 소문자, ko-KR → ko
+fn normalize(raw: &str) -> String {
+    raw.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase()
+}
+
+/// 설정값(system/ko/en) → 언어 코드, --lang 강제 언어 우선, 설치/제거 훅에서도 사용
 pub fn language_from(configured: &str) -> String {
+    if let Some(code) = LANG_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return code;
+    }
     let configured = configured.to_string();
     let raw = if configured == "system" || configured.is_empty() {
         os_language()
@@ -142,7 +178,7 @@ pub fn language_from(configured: &str) -> String {
         configured
     };
     // 델파이는 ko 처럼 두 자리 전송, ko-KR 에서 앞부분만 사용
-    raw.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase()
+    normalize(&raw)
 }
 
 #[cfg(windows)]
@@ -177,5 +213,36 @@ fn open_url(url: &str) -> Result<(), String> {
     {
         let _ = url;
         Err("미지원".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_lang;
+
+    fn argv(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn lang_스위치는_경로로_남지_않는다() {
+        let mut a = argv(&["z.exe", "--lang", "JA-jp", r"D:\a.zip"]);
+        assert_eq!(split_lang(&mut a).as_deref(), Some("ja"));
+        assert_eq!(a, argv(&["z.exe", r"D:\a.zip"]));
+
+        let mut a = argv(&["z.exe", "x", r"D:\a.zip", "--LANG", "en"]);
+        assert_eq!(split_lang(&mut a).as_deref(), Some("en"));
+        assert_eq!(a, argv(&["z.exe", "x", r"D:\a.zip"]));
+    }
+
+    #[test]
+    fn 값_없는_lang_은_무시한다() {
+        let mut a = argv(&["z.exe", "--lang"]);
+        assert_eq!(split_lang(&mut a), None);
+        assert_eq!(a, argv(&["z.exe"]));
+
+        let mut a = argv(&["z.exe", "--lang", "--open", "a.zip"]);
+        assert_eq!(split_lang(&mut a), None);
+        assert_eq!(a, argv(&["z.exe", "--open", "a.zip"]));
     }
 }

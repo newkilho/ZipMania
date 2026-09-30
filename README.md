@@ -50,6 +50,8 @@ Compress, extract, list and test from the command line. Both Bandizip and 7-Zip 
 
 `ZipMania.exe <file>` opens that file in the window.
 
+Add `--lang <code>` (e.g. `ZipMania.exe --lang en`) to run in that language this time only; the language in Settings is not changed.
+
 ### Usage
 
 ```

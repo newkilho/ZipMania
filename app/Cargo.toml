@@ -44,7 +44,7 @@ windows = { version = "0.61", features = [
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_HiDpi",
-    # 뷰 자식 창으로 포커스 넘기기(SetFocus).
+    # 모달 owner 잠금(EnableWindow).
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Graphics_Gdi",
     # SHGetFileInfoW 의 dwFileAttributes 타입(FILE_FLAGS_AND_ATTRIBUTES)·상수가 여기에 있다.

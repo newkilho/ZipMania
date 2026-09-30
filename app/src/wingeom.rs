@@ -3,13 +3,13 @@
 
 use crate::settings::Settings;
 
-/// 메인 창 기본 크기(CSS px)
-pub const DEF_W: i32 = 820;
-pub const DEF_H: i32 = 600;
-
 /// 메인 창 최소 크기(CSS px)
 pub const MIN_W: i32 = 690;
 pub const MIN_H: i32 = 420;
+
+/// 메인 창 기본 크기(CSS px), 폭은 최소 폭과 같음
+pub const DEF_W: i32 = MIN_W;
+pub const DEF_H: i32 = 600;
 
 /// 마지막 비최대화 크기, width/height 의 0 = 아직 모름
 #[derive(Default, Clone, Copy)]
