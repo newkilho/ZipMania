@@ -1,9 +1,9 @@
 //! 압축 백엔드 추상화, ArchiveBackend + 확장자(읽기), 출력 포맷(쓰기)으로 고르는 Router
 //! 새 엔진 = 트레이트 구현 1개 + 등록 1줄, (D3.5)
 
-/// 7z.dll(in-process COM), Windows 전용, 크레이트 내 유일한 OS 의존 모듈
+/// 7z.dll / 7z.so(in-process COM), Windows, macOS 전용, 크레이트 내 유일한 OS 의존 모듈 (D3.22)
 /// 타 플랫폼: 컴파일 제외 → Router 가 unsupported 반환
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod sevenzip;
 pub mod unegg;
 pub mod unzip;
@@ -325,6 +325,18 @@ pub trait ArchiveBackend: Send + Sync {
     }
 }
 
+/// 옛 인코딩 이름이 있는 아카이브의 현재 이름 인코딩, 없거나 해당 없는 형식 = None (D3.25)
+pub fn name_encoding(archive: &str) -> Option<crate::names::NameEnc> {
+    let ext = crate::formats::ext_of(archive);
+    if crate::formats::UNZIP_EXTS.contains(&ext.as_str()) {
+        unzip::name_encoding(archive)
+    } else if crate::formats::UNEGG_EXTS.contains(&ext.as_str()) {
+        unegg::name_encoding(archive)
+    } else {
+        None
+    }
+}
+
 /// 충돌 목록 계산(엔진 무관 순수 로직)
 /// selected 빈 값 = 전체, 있으면 그 경로(폴더는 하위 포함)만
 /// 대상 = keep_paths ? dest/<내부경로> : dest/<파일명>, 반환 = / 정규화 내부 경로(UI 표시용)
@@ -443,26 +455,26 @@ pub struct BackendConfig {
 }
 
 /// 이 빌드의 백엔드 목록, 앞일수록 우선
-/// Windows 만 sevenzip::SevenZip 보유, macOS, Linux = 슬롯 빔 → 읽기 Unsupported, (D3.5)
+/// Windows, macOS = sevenzip::SevenZip 보유, Linux = 슬롯 빔 → 읽기 Unsupported, (D3.5)
 fn default_backends(cfg: &BackendConfig) -> Vec<Box<dyn ArchiveBackend>> {
     #[allow(unused_mut)]
     let mut v: Vec<Box<dyn ArchiveBackend>> = Vec::new();
 
     // ZIP 계열 순수 Rust 백엔드, 7z 보다 앞 필수 — 뒤에 두면 7z 가 확장자를 가로챔
     // 분할, 손상 zip 은 라우터가 아니라 이 백엔드 안에서 7z 로 위임
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     v.push(Box::new(unzip::Unzip::with_fallback(Box::new(
         sevenzip::SevenZip::new(cfg.sevenzip_dll.clone()),
     ))));
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     v.push(Box::new(unzip::Unzip::new()));
 
-    // ── Windows: 7z.dll in-process COM ──
-    #[cfg(windows)]
+    // ── Windows: 7z.dll, macOS: 7z.so, in-process COM (D3.22) ──
+    #[cfg(any(windows, target_os = "macos"))]
     v.push(Box::new(sevenzip::SevenZip::new(cfg.sevenzip_dll.clone())));
 
-    // macOS/Linux 이식 슬롯, 구현체 완성 후 아래를 실제 등록으로 교체, (D3.5)
-    //  #[cfg(unix)]
+    // Linux 이식 슬롯, 구현체 완성 후 아래를 실제 등록으로 교체, (D3.5)
+    //  #[cfg(target_os = "linux")]
     // v.push(Box::new(libarchive::LibArchive::new()));
 
     // egg/alz 순수 Rust 백엔드, 잔여 항목 = (D3.9)
@@ -697,8 +709,8 @@ mod platform_tests {
     }
 
     #[test]
-    #[cfg(windows)]
-    fn windows_는_7z_백엔드를_등록한다() {
+    #[cfg(any(windows, target_os = "macos"))]
+    fn 주_엔진_플랫폼은_7z_백엔드를_등록한다() {
         let ids = default_router().backend_ids();
         assert!(ids.contains(&"sevenzip"), "등록된 백엔드: {ids:?}");
         assert_eq!(default_router().for_archive("a.7z").id(), "sevenzip");
@@ -707,9 +719,9 @@ mod platform_tests {
     }
 
     #[test]
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     fn 슬롯이_빈_플랫폼은_미지원으로_떨어진다() {
-        // macOS, Linux: 주 엔진 슬롯 빈 현재 상태의 계약
+        // Linux: 주 엔진 슬롯 빈 현재 상태의 계약
         let r = default_router();
         assert_eq!(r.for_archive("a.7z").id(), "none");
         assert!(r.for_archive("a.7z").list("a.7z", None).is_err());
@@ -740,7 +752,7 @@ mod unegg_routing_tests {
     }
 
     #[test]
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn 나머지_확장자는_7z_백엔드가_맡는다() {
         let r = Router::new(PathBuf::from("7z.dll"));
         assert_eq!(r.for_archive("a.7z").id(), "sevenzip");

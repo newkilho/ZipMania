@@ -20,6 +20,7 @@ pub struct Settings {
     pub compress_auto_close: bool,
     pub compress_open_folder: bool,
     pub shell_integration: bool,
+    pub shell_menu_cascade: bool,
     pub file_assoc: Vec<String>,
     pub file_assoc_initialized: bool,
     pub assoc_banner_dismissed: bool,
@@ -41,6 +42,7 @@ impl Default for Settings {
             compress_auto_close: false,
             compress_open_folder: false,
             shell_integration: false,
+            shell_menu_cascade: false,
             file_assoc: Vec::new(),
             file_assoc_initialized: false,
             assoc_banner_dismissed: false,
@@ -52,7 +54,17 @@ impl Default for Settings {
     }
 }
 
+/// 설정 파일 경로, macOS = ~/Library/Application Support/ZipMania/settings.toml(번들 안은 서명이 깨짐) (D3.22)
+#[cfg(target_os = "macos")]
+fn settings_file() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").ok_or_else(|| "HOME 이 없습니다".to_string())?;
+    let dir = PathBuf::from(home).join("Library").join("Application Support").join("ZipMania");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("설정 폴더를 만들지 못했습니다({}): {e}", dir.display()))?;
+    Ok(dir.join("settings.toml"))
+}
+
 /// 설정 파일 경로 = exe 옆 settings.toml(%APPDATA% 아님), 셸 확장 C++ 도 같은 규칙 — 아래 테스트가 대조
+#[cfg(not(target_os = "macos"))]
 fn settings_file() -> Result<PathBuf, String> {
     let exe =
         std::env::current_exe().map_err(|e| format!("실행 파일 경로를 찾지 못했습니다: {e}"))?;
@@ -87,8 +99,14 @@ pub fn load_at(path: &std::path::Path) -> Settings {
 /// 값 + 신뢰 여부, false = 파일은 있는데 읽지 못함 → 그 기본값으로 동기화 금지, 없는 파일만 true
 pub fn load_at_checked(path: &std::path::Path) -> (Settings, bool) {
     match fs::read_to_string(path) {
-        Ok(text) => match toml::from_str(&text) {
-            Ok(s) => (s, true),
+        Ok(text) => match toml::from_str::<Settings>(&text) {
+            Ok(mut s) => {
+                // 옛 9개 언어판의 중국어 = 간체
+                if s.language == "zh" {
+                    s.language = "zh-Hans".into();
+                }
+                (s, true)
+            }
             Err(_) => (Settings::default(), false),
         },
         // 없음만 신뢰, 권한 오류와 잠김은 첫 실행 아님
@@ -190,6 +208,18 @@ mod tests {
         assert_eq!(super::load_at(&path).language, "en");
         assert!(!dir.join("settings.toml.tmp").exists(), "임시 파일이 남았다");
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 옛 설정값 zh → zh-Hans, 언어 목록에서 선택이 비지 않게
+    #[test]
+    fn 옛_중국어_설정은_간체로_읽는다() {
+        let dir = std::env::temp_dir().join(format!("zipmania_set_zh_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        std::fs::write(&path, "language = \"zh\"\n").unwrap();
+        assert_eq!(super::load_at(&path).language, "zh-Hans");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -17,11 +17,17 @@ thiserror = "1"
 miniz_oxide = "0.8"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 encoding_rs = "0.8"
+chardetng = "0.1"
 zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2", "deflate-flate2-zlib-rs", "aes-crypto", "deflate64", "bzip2", "lzma", "xz", "ppmd", "legacy-zip", "time"] }
 time = { version = "0.3.55", features = ["local-offset"] }
 
-# 7z.dll in-process COM 호출용(순수 Rust, bit7z·CLI 불필요).
-# **Windows 전용 의존이다.** 이 크레이트를 쓰는 프로젝트가 Windows 에 고정되지 않도록
-# 플랫폼별 의존으로 분리하고, 쓰는 쪽(backend::sevenzip)도 cfg(windows) 로 게이팅한다.
-[target.'cfg(windows)'.dependencies]
+# 7z.dll / 7z.so in-process COM 호출용(순수 Rust, bit7z·CLI 불필요).
+# **Windows·macOS 전용 의존이다.** 이 크레이트를 쓰는 프로젝트가 특정 OS 에 고정되지 않도록
+# 플랫폼별 의존으로 분리하고, 쓰는 쪽(backend::sevenzip)도 같은 cfg 로 게이팅한다.
+# macOS 는 7-Zip 이 흉내 내는 COM 이라 interface/implement 매크로만 쓰고 BSTR 은 쓰지 않는다(D3.22).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 windows-core = "0.61"
+
+# macOS 압축 항목 이름 NFC 정규화(inputs.rs), 파일 시스템이 주는 NFD 이름이 다른 OS 에서 자모로 갈라진다(D3.22).
+[target.'cfg(target_os = "macos")'.dependencies]
+unicode-normalization = "0.1"

@@ -44,8 +44,8 @@ pub struct AlzFile {
 
 impl AlzFile {
     /// ALZ 는 UTF-8 플래그 없음 → 항상 CP949
-    pub fn name(&self) -> String {
-        super::decode_legacy(&self.raw_name)
+    pub fn name(&self, enc: crate::names::NameEnc) -> String {
+        enc.decode(&self.raw_name)
     }
 
     pub fn is_dir(&self) -> bool {
@@ -58,6 +58,11 @@ impl AlzFile {
 
     pub fn modified(&self) -> String {
         times::dos_to_string(self.dos_time)
+    }
+
+    /// 해제용 원본 수정 시각, DOS 시각(로컬) (D3.24)
+    pub fn mtime(&self) -> Option<std::time::SystemTime> {
+        crate::stamp::from_dos((self.dos_time >> 16) as u16, self.dos_time as u16)
     }
 
     /// ZipCrypto 검증 바이트, bit3 = unalz 해석(데이터 디스크립터), 실측 샘플 없음

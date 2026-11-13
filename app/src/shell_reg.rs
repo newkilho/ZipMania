@@ -1,11 +1,12 @@
 //! 탐색기 우클릭 통합 등록, IContextMenu 셸 확장(ZipManiaShell.dll, CLSID 1개) → HKCU
 //! 자리 = *\ShellEx\ContextMenuHandlers\ZipMania, Directory\ShellEx\… CLSID 는 ZipManiaShell.cpp 와 동일(D3.7)
 //! 등록 판정 = CLSID InprocServer32 + 핸들러 키 2개 + DLL 파일 실재, 셋 모두
-//! 메뉴 등록 = sync_all 한 곳, Win11 은 스파스 MSIX + 클래식 HKCU 둘 다, 그 아래는 클래식만
+//! 메뉴 등록 = sync_all 한 곳, Win11 은 스파스 MSIX + 클래식 HKCU 둘 다(기본 메뉴 = 패키지, 레거시 메뉴 = 클래식), 그 아래는 클래식만
 //! UAC 해제(승격 셸)는 Win11 이어도 클래식, 승격 프로세스에 패키지 신원 미부여
 
 
 /// 컨텍스트 메뉴 핸들러 CLSID — ZipManiaShell.cpp 의 상수와 반드시 일치
+#[cfg(windows)]
 pub const CLSID_MENU: &str = "{02BEA257-B0A9-4B99-9A99-F3F61885D771}";
 
 /// 셸 확장 DLL 파일명
@@ -15,6 +16,7 @@ pub const SHELLEXT_DLL: &str = "ZipManiaShell.dll";
 pub const SHELLEXT_DIR: &str = r"shell\x64";
 
 /// 컨텍스트 메뉴 핸들러 등록 이름(ShellEx\ContextMenuHandlers 하위 키)
+#[cfg(windows)]
 const HANDLER_NAME: &str = "ZipMania";
 
 // ── Windows 구현 ─────────────────────────────────────────────────────────────
@@ -155,7 +157,7 @@ pub fn unregister() -> std::io::Result<()> {
 }
 
 /// 현재 등록 여부
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub fn is_registered() -> bool {
     imp::is_registered()
 }
@@ -176,7 +178,7 @@ pub fn sync(enabled: bool, dll: &str) {
 /// 메뉴 등록 경로 선택, root = 설치 루트(ZipMania.exe 가 있는 자리 = 패키지 외부 위치)
 /// dll = 셸 확장 절대경로(root 아래 SHELLEXT_DIR), 둘은 같은 폴더가 아니다
 /// force = 이미 등록돼 있어도 다시 등록, 설치/갱신 경로 전용
-/// Win11 은 패키지 + 클래식 둘 다, 표시 중복은 DLL 의 PackagedMenuActive 가 거른다 (D3.7)
+/// Win11 은 패키지 + 클래식 둘 다, 레거시 메뉴에서는 패키지 루트가 스스로 숨는다(InLegacyMenu) (D3.7)
 #[cfg(windows)]
 pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, force: bool) {
     if !enabled {
@@ -190,7 +192,7 @@ pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, force: bool) {
         // 갱신에서 다시 걸지 않으면 매니페스트를 고쳐도 옛 등록이 그대로 남는다
         // 등록 자리가 바뀐 판으로 올라간 사용자는 메뉴가 조용히 죽는다
         // 이름이 아니라 외부 위치까지 대조, 옛 폴더를 가리키는 등록은 재등록 대상
-        // 클래식은 성패와 무관하게 유지, 새 메뉴를 끈 PC 는 패키지 항목을 아예 띄우지 않는다
+        // 클래식은 성패와 무관하게 유지, 클래식 메뉴 강제 키 PC 의 레거시 메뉴엔 패키지 동사가 없다
         if force || !crate::msix::is_registered_at(root) {
             let _ = crate::msix::register(root);
         }
@@ -203,22 +205,6 @@ pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, force: bool) {
 
 #[cfg(not(windows))]
 pub fn sync_all(_enabled: bool, _root: &std::path::Path, _dll: &str, _force: bool) {}
-
-// 비-Windows 스텁
-#[cfg(not(windows))]
-pub fn register(_dll: &str) -> std::io::Result<()> {
-    Ok(())
-}
-#[cfg(not(windows))]
-pub fn unregister() -> std::io::Result<()> {
-    Ok(())
-}
-#[cfg(not(windows))]
-pub fn is_registered() -> bool {
-    false
-}
-#[cfg(not(windows))]
-pub fn sync(_enabled: bool, _dll: &str) {}
 
 /// 실제 HKCU 를 건드리므로 시작 전 상태를 떠 두고 Drop 에서 되돌린다
 #[cfg(all(test, windows))]

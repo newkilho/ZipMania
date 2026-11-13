@@ -77,21 +77,6 @@
   filter: var(--toolbar-btn-icon-filter);
 }
 
-/* 채움 위에 잉크 획을 겹친다(SVG 안에서 var() 를 못 쓰므로 두 파일) */
-.tbtn .ic-wrap {
-  position: relative;
-  width: 26px;
-  height: 26px;
-}
-
-.tbtn .ic.ink {
-  position: absolute;
-  left: 0;
-  top: 0;
-  color: var(--toolbar-btn-ink);
-  filter: none;
-}
-
 .tbtn:hover:not(:disabled) {
   background: var(--toolbar-btn-hover-bg);
   border-color: var(--toolbar-btn-hover-border);
@@ -110,11 +95,6 @@
 .tbtn.active .ic {
   color: var(--toolbar-btn-on-icon);
   filter: none;
-}
-
-.tbtn:active:not(:disabled) .ic.ink,
-.tbtn.active .ic.ink {
-  color: var(--toolbar-btn-on-bg);
 }
 
 .tbtn:disabled {
@@ -166,7 +146,7 @@
 
 .assoc-banner .msg {
   flex: 1;
-  text-align: left;
+  text-align: start;
   border: none;
   background: transparent;
   color: inherit;
@@ -209,7 +189,6 @@
   min-height: 0;
   overflow: auto;
   background: var(--tree-bg);
-  padding: 0 0 4px;
 }
 
 .node {
@@ -241,6 +220,10 @@
 
 .node.active .chev {
   color: var(--accent-contrast);
+}
+
+:root[dir="rtl"] .node .chev {
+  transform: scaleX(-1);
 }
 
 .node .name {
@@ -292,14 +275,15 @@
   color: var(--alert-text);
 }
 
+/* 5px hit area, 1px line, 3px accent on hover. */
 .gutter {
   flex: 0 0 5px;
   cursor: col-resize;
-  background: color-mix(in srgb, var(--border) 40%, transparent);
+  border-inline-start: 1px solid var(--border);
 }
 
 .gutter:hover, .workspace.dragging .gutter {
-  background: var(--accent);
+  border-inline-start: 3px solid var(--accent);
 }
 
 .workspace.dragging {
@@ -375,7 +359,7 @@
 }
 
 .file-table .cell.num {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -385,14 +369,23 @@
   color: var(--text-muted);
 }
 
+/* Sizes and dates read left to right in every language; in RTL the column edge stays at the end. */
+.file-table .cell.num, .file-table .row.data .cell.date, .status-bar .num, .rrow .c-v {
+  direction: ltr;
+}
+
+:root[dir="rtl"] .file-table .cell.num, :root[dir="rtl"] .rrow .c-v {
+  text-align: left;
+}
+
+:root[dir="rtl"] .file-table .row.data .cell.date {
+  text-align: right;
+}
+
 .file-table .row.head .cell {
   position: relative;
   color: var(--text);
   overflow: visible;
-}
-
-.file-table .row.head .cell.divide {
-  border-right: 1px solid var(--border);
 }
 
 .file-table .row.head .sortable:hover {
@@ -426,14 +419,16 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: 7px;
   cursor: col-resize;
   z-index: 3;
+  border-inline-end: 1px solid var(--border);
 }
 
+/* The resizer draws the 1px header divider, 3px accent on hover. */
 .col-resizer:hover {
-  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  border-inline-end: 3px solid var(--accent);
 }
 
 .vspacer {
@@ -535,19 +530,6 @@
   width: 34px;
   height: 34px;
   color: var(--icon-archive);
-}
-
-.action .ic-wrap {
-  position: relative;
-  width: 34px;
-  height: 34px;
-}
-
-.action .ic.ink {
-  position: absolute;
-  left: 0;
-  top: 0;
-  color: var(--icon-glyph);
 }
 
 .action:hover:not(:disabled) {
@@ -713,6 +695,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 4px 12px;
+  min-height: 26px;
   border-top: 1px solid var(--border);
   background: var(--surface);
   font-size: 12px;
@@ -731,6 +714,18 @@
 
 .status-bar .sel {
   color: var(--accent);
+}
+
+.status-bar .right {
+  margin-inline-start: auto;
+}
+
+.status-bar select.enc {
+  height: 20px;
+  margin-inline-start: 12px;
+  padding: 0 24px 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 /* ---------- dialogs ---------- */
@@ -916,7 +911,7 @@
 
 .rrow.rhead .c-st, .rrow.rhead .c-name, .rrow.rhead .c-v {
   padding: 6px 10px;
-  text-align: left;
+  text-align: start;
 }
 
 .rrow .c-st, .rrow .c-name, .rrow .c-v {
@@ -948,7 +943,7 @@
 }
 
 .rrow .c-v {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }

@@ -3,9 +3,10 @@
 
 use std::ffi::c_void;
 
-use windows_core::BSTR;
+use super::ffi;
 
-// PROPVARIANT 정리 = ole32 PropVariantClear(BSTR 등 내부 할당 해제)
+// PROPVARIANT 정리 = ole32 PropVariantClear(BSTR 등 내부 할당 해제), macOS = 7z.so 의 VariantClear
+#[cfg(windows)]
 #[link(name = "ole32")]
 extern "system" {
     fn PropVariantClear(pvar: *mut c_void) -> i32;
@@ -19,7 +20,7 @@ const VT_UI4: u16 = 19;
 const VT_UI8: u16 = 21;
 const VT_FILETIME: u16 = 64;
 
-/// COM PROPVARIANT 최소 표현, 크기 24바이트 필수(패딩 포함), (D6.5)
+/// COM PROPVARIANT 최소 표현, Windows 24바이트(패딩 포함), macOS 16바이트(7-Zip 흉내 COM) (D6.5, D3.22)
 #[repr(C)]
 pub struct PropVariant {
     vt: u16,
@@ -27,11 +28,15 @@ pub struct PropVariant {
     _r2: u16,
     _r3: u16,
     val: [u8; 8],
+    #[cfg(windows)]
     _tail: u64,
 }
 
-// PROPVARIANT 크기 고정: 24바이트, 8정렬
+// PROPVARIANT 크기 고정: Windows 24바이트, macOS 16바이트, 8정렬
+#[cfg(windows)]
 const _: () = assert!(std::mem::size_of::<PropVariant>() == 24);
+#[cfg(target_os = "macos")]
+const _: () = assert!(std::mem::size_of::<PropVariant>() == 16);
 
 impl PropVariant {
     /// 빈 값(VT_EMPTY) 생성
@@ -42,6 +47,7 @@ impl PropVariant {
             _r2: 0,
             _r3: 0,
             val: [0; 8],
+            #[cfg(windows)]
             _tail: 0,
         }
     }
@@ -107,24 +113,17 @@ impl PropVariant {
         if self.vt != VT_BSTR {
             return None;
         }
-        let ptr = u64::from_ne_bytes(self.val) as *const u16;
-        if ptr.is_null() {
-            return Some(String::new());
-        }
-        unsafe {
-            let mut len = 0usize;
-            while *ptr.add(len) != 0 {
-                len += 1;
-            }
-            let slice = std::slice::from_raw_parts(ptr, len);
-            Some(String::from_utf16_lossy(slice))
-        }
+        let ptr = u64::from_ne_bytes(self.val) as *const ffi::WChar;
+        Some(unsafe { ffi::from_wide_ptr(ptr) })
     }
 
     /// 읽기 경로에서 값 회수 후 호출 필수, 미호출 = BSTR 누수
     pub fn clear(&mut self) {
         unsafe {
+            #[cfg(windows)]
             let _ = PropVariantClear(self.as_mut_ptr());
+            #[cfg(target_os = "macos")]
+            ffi::variant_clear(self.as_mut_ptr());
         }
     }
 
@@ -134,7 +133,10 @@ impl PropVariant {
     pub fn set_empty(&mut self) {
         self.vt = VT_EMPTY;
         self.val = [0; 8];
-        self._tail = 0;
+        #[cfg(windows)]
+        {
+            self._tail = 0;
+        }
     }
 
     /// VARIANT_BOOL 설정, true = -1
@@ -167,8 +169,7 @@ impl PropVariant {
     /// 할당한 BSTR 소유권 → 7z 로 이관, 7z 가 PropVariantClear 수행
     pub fn set_bstr(&mut self, s: &str) {
         self.vt = VT_BSTR;
-        let b = BSTR::from(s);
-        let ptr = b.into_raw();
+        let ptr = ffi::alloc_bstr(s);
         self.val = (ptr as usize as u64).to_ne_bytes();
     }
 }

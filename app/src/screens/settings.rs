@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use kilhoui::Document;
-use windows::Win32::Foundation::HWND;
+use crate::wnd::HWND;
 
 use crate::file_assoc::{self, DEFAULT_ASSOC_EXTS};
 use crate::settings::{self, Settings};
@@ -28,6 +28,7 @@ struct State {
     extract_auto_close: bool,
     extract_open_folder: bool,
     shell_integration: bool,
+    shell_menu_cascade: bool,
     file_assoc: HashSet<String>,
     file_assoc_initialized: bool,
     owners: HashMap<String, String>,
@@ -63,6 +64,7 @@ pub fn open(owner: Option<HWND>) -> HWND {
         extract_auto_close: false,
         extract_open_folder: false,
         shell_integration: false,
+        shell_menu_cascade: false,
         file_assoc: HashSet::new(),
         file_assoc_initialized: false,
         owners: HashMap::new(),
@@ -92,6 +94,7 @@ pub fn open(owner: Option<HWND>) -> HWND {
     let hwnd = win.hwnd;
     shared.borrow_mut().hwnd = hwnd;
     OPEN.with(|o| *o.borrow_mut() = Some(hwnd));
+    let _ = win.view.document().set_image("app-icon.png", include_bytes!("../../icons/128x128.png"));
 
     render(&win, &shared);
     win.show();
@@ -142,6 +145,7 @@ fn apply_settings(st: &mut State, s: &Settings) {
     st.extract_auto_close = s.extract_auto_close;
     st.extract_open_folder = s.extract_open_folder;
     st.shell_integration = s.shell_integration;
+    st.shell_menu_cascade = s.shell_menu_cascade;
     // 저장 값에 목록 밖 확장자가 섞여도 화면에는 아는 것만
     st.file_assoc = s
         .file_assoc
@@ -152,7 +156,11 @@ fn apply_settings(st: &mut State, s: &Settings) {
     st.file_assoc_initialized = s.file_assoc_initialized;
 }
 
-/// HTML 의 동적 자리 채우기: 언어 목록, 확장자 행
+/// 정보 페이지의 오픈소스 고지 원문
+const NOTICES: &str = include_str!("../../../THIRD-PARTY-NOTICES.txt");
+const HOMEPAGE: &str = "https://kilho.net";
+
+/// HTML 의 동적 자리 채우기: 언어 목록, 확장자 행, 버전, 고지
 fn html(st: &State) -> String {
     let mut langs = String::new();
     for (code, label) in zipmania_i18n::LANGS.iter().zip(zipmania_i18n::LANG_LABELS.iter()) {
@@ -164,11 +172,42 @@ fn html(st: &State) -> String {
             "<div class=\"ext-row\"><label class=\"check ext\"><input type=\"checkbox\" data-ext=\"{ext}\"> <span class=\"name\">.{ext}</span></label><button class=\"tag hidden\" data-ext=\"{ext}\"></button></div>\n"
         ));
     }
-    let src = ui::SETTINGS
-        .html
+    let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+    let src = platform_blocks(ui::SETTINGS.html)
         .replace("<!--@lang-options-->", &langs)
-        .replace("<!--@assoc-rows-->", &rows);
-    zipmania_i18n::fill(&src, &st.lang)
+        .replace("<!--@assoc-rows-->", &rows)
+        .replace("<!--@version-->", &format!("{} ({arch})", env!("CARGO_PKG_VERSION")));
+    zipmania_i18n::fill(&src, &st.lang).replace("<!--@notices-->", &notices_html())
+}
+
+/// Windows 전용 블록(<!--@win--> ~ <!--@/win-->), Windows = 표시만 제거, macOS = 블록째 제거(탐색기 메뉴, 파일 연결) (D3.22)
+fn platform_blocks(src: &str) -> String {
+    const OPEN: &str = "<!--@win-->";
+    const CLOSE: &str = "<!--@/win-->";
+    if cfg!(windows) {
+        return src.replace(OPEN, "").replace(CLOSE, "");
+    }
+    let mut out = String::new();
+    let mut rest = src;
+    while let Some(i) = rest.find(OPEN) {
+        out.push_str(&rest[..i]);
+        rest = match rest[i..].find(CLOSE) {
+            Some(j) => &rest[i + j + CLOSE.len()..],
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    out
+}
+
+/// 고지 원문 → pre 본문, 탭 → 공백 4칸, HTML 이스케이프
+fn notices_html() -> String {
+    NOTICES
+        .replace("\r\n", "\n")
+        .replace('\t', "    ")
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// 문서 적재 + 값 반영 + 리스너, 언어가 바뀌면 통째로 다시
@@ -179,6 +218,7 @@ fn render(win: &Window, shared: &Shared) {
     };
     win.set_title(&title);
     let _ = win.view.load_html(&src);
+    ui::apply_dir(&win.view, &shared.borrow().lang);
     ui::apply_theme(&win.view, &ui::SETTINGS, dark);
     let doc = win.view.document();
     sync_dom(&doc, &shared.borrow());
@@ -204,15 +244,17 @@ fn sync_dom(doc: &Document<'_>, st: &State) {
     set_checked(doc, "x-open", st.extract_open_folder);
     set_checked(doc, "x-close", st.extract_auto_close);
     set_checked(doc, "shell-menu", st.shell_integration);
+    // 우클릭 메뉴 모양 = 레거시 메뉴(IContextMenu)만, 통합이 꺼져 있으면 비활성 (D3.23)
+    if let Some(sel) = doc.get_element_by_id("shell-menu-style") {
+        let _ = sel.set_value(if st.shell_menu_cascade { "cascade" } else { "flat" });
+        sel.set_disabled(!st.shell_integration);
+    }
     set_checked(doc, "assoc-all", st.file_assoc.len() == DEFAULT_ASSOC_EXTS.len());
     if let Some(sel) = doc.get_element_by_id("language") {
         let _ = sel.set_value(&st.language);
     }
-    if let Some(seg) = doc.get_element_by_id("theme") {
-        for b in seg.children() {
-            let on = b.attribute("data-theme").as_deref() == Some(st.theme.as_str());
-            b.class_list().set("on", on);
-        }
+    if let Some(sel) = doc.get_element_by_id("theme") {
+        let _ = sel.set_value(&st.theme);
     }
     let mut blocked = 0;
     if let Some(grid) = doc.get_element_by_id("ext-grid") {
@@ -302,6 +344,7 @@ fn persist(doc: &Document<'_>, shared: &Shared) {
             s.extract_auto_close = st.extract_auto_close;
             s.extract_open_folder = st.extract_open_folder;
             s.shell_integration = st.shell_integration;
+            s.shell_menu_cascade = st.shell_menu_cascade;
             // 순서를 목록 순으로 고정, 집합 순서로 파일이 매번 달라 보이는 것 방지
             s.file_assoc = DEFAULT_ASSOC_EXTS
                 .iter()
@@ -370,6 +413,25 @@ fn sync_shell(doc: &Document<'_>, enabled: bool) {
 }
 
 /// Windows 기본 앱 설정(ms-settings:defaultapps), 선택 창의 폴백
+/// 홈페이지를 기본 브라우저로
+fn open_homepage(doc: &Document<'_>) {
+    #[cfg(windows)]
+    let r = {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer").raw_arg(HOMEPAGE).creation_flags(0x0800_0000).spawn()
+    };
+    #[cfg(not(windows))]
+    let r = std::process::Command::new("open").arg(HOMEPAGE).spawn();
+    if let Err(e) = r {
+        set_error(doc, &e.to_string());
+    }
+}
+
+/// macOS = 기본 앱은 Finder 정보 가져오기에서 고름, 열 화면 없음 (D3.22)
+#[cfg(not(windows))]
+fn open_default_apps(_doc: &Document<'_>) {}
+
+#[cfg(windows)]
 fn open_default_apps(doc: &Document<'_>) {
     use std::os::windows::process::CommandExt;
     let r = std::process::Command::new("explorer")
@@ -420,11 +482,14 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             show_pane(&doc, &id);
         });
     }
+    if let Some(a) = doc.get_element_by_id("homepage") {
+        a.on("click", move |_| open_homepage(&doc));
+    }
     // 테마, 이벤트를 기다리지 않고 이 창에 먼저 적용
-    if let Some(seg) = doc.get_element_by_id("theme") {
+    if let Some(sel) = doc.get_element_by_id("theme") {
         let sh = shared.clone();
-        seg.on("click", move |ev| {
-            let Some(v) = ev.target().attribute("data-theme") else { return };
+        sel.on("change", move |ev| {
+            let v = ev.target().value();
             let hwnd = {
                 let mut st = sh.borrow_mut();
                 st.theme = v.clone();
@@ -484,6 +549,15 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             sh.borrow_mut().shell_integration = on;
             persist(&doc, &sh);
             sync_shell(&doc, on);
+            sync_dom(&doc, &sh.borrow());
+        });
+    }
+    // 우클릭 메뉴 모양, 셸 확장 DLL 이 메뉴를 열 때마다 settings.toml 에서 읽음
+    if let Some(sel) = doc.get_element_by_id("shell-menu-style") {
+        let sh = shared.clone();
+        sel.on("change", move |ev| {
+            sh.borrow_mut().shell_menu_cascade = ev.target().value() == "cascade";
+            persist(&doc, &sh);
         });
     }
     // 파일 연결

@@ -198,7 +198,7 @@ h2 {
   background: var(--tree-bg);
 }
 
-/* Tree rows are flat siblings; depth is the left padding set from code. */
+/* Tree rows are flat siblings; depth is the inline-start padding set from code. */
 .dnode {
   display: flex;
   align-items: center;
@@ -238,6 +238,14 @@ h2 {
   transform: rotate(90deg);
 }
 
+:root[dir="rtl"] .chev img {
+  transform: scaleX(-1);
+}
+
+:root[dir="rtl"] .chev.open img {
+  transform: rotate(90deg);
+}
+
 .chev.none img {
   display: none;
 }
@@ -270,7 +278,7 @@ h2 {
   border-radius: 4px;
   background: transparent;
   color: var(--text);
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 

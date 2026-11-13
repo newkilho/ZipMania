@@ -8,6 +8,7 @@
 pub const DEFAULT_ASSOC_EXTS: &[&str] =
     &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "egg", "alz", "cbz"];
 
+#[cfg(windows)]
 /// 확장자 → ProgID(ZipMania.zip)
 fn prog_id(ext: &str) -> String {
     format!("ZipMania.{ext}")
@@ -25,11 +26,13 @@ pub struct AssocStatus {
     pub broken: bool,
 }
 
+#[cfg(windows)]
 /// 탐색기 유형 열 이름, 등록 시점 언어로 고정, 모르는 언어는 영어
 fn type_name(ext: &str, lang: &str) -> String {
     zipmania_i18n::text("assoc.typeName", lang).replace("{ext}", &ext.to_uppercase())
 }
 
+#[cfg(windows)]
 /// [기본 앱 선택] 창(IAssocHandler::GetUIName)이 보는 앱 이름, 등록 시점 언어로 고정(F)
 fn app_name(lang: &str) -> String {
     zipmania_i18n::text("app.name", lang).into()
@@ -529,15 +532,11 @@ pub fn sync(_wanted: &[String], _lang: &str) -> std::io::Result<()> {
     Ok(())
 }
 #[cfg(not(windows))]
-pub fn registered() -> Vec<String> {
-    Vec::new()
-}
-#[cfg(not(windows))]
 pub fn status(_exts: &[String]) -> Vec<AssocStatus> {
     Vec::new()
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::{app_name, prog_id, type_name};
 
@@ -563,7 +562,7 @@ mod tests {
         assert_eq!(type_name("zip", "ko"), "ZIP 압축 파일");
         assert_eq!(type_name("zip", "en"), "ZIP Archive");
         assert_eq!(type_name("zip", "ja"), "ZIP アーカイブ");
-        assert_eq!(type_name("zip", "zh"), "ZIP 压缩文件");
+        assert_eq!(type_name("zip", "zh-Hans"), "ZIP 压缩文件");
         // 모르는 언어는 영어로 떨어진다(빈 문자열 포함)
         assert_eq!(type_name("egg", ""), "EGG Archive");
     }
@@ -571,7 +570,7 @@ mod tests {
     /// 표에서 빠진 언어는 조용히 영어가 된다, 그걸 잡는다
     #[test]
     fn 지원_언어는_영어로_떨어지지_않는다() {
-        for lang in ["ko", "ja", "zh", "ru", "it", "fr", "es", "ar"] {
+        for lang in zipmania_i18n::LANGS.into_iter().filter(|&l| l != "en") {
             assert_ne!(
                 type_name("zip", lang),
                 type_name("zip", "xx"),
@@ -587,5 +586,107 @@ mod tests {
         assert_eq!(app_name("en"), "ZipMania");
         assert_eq!(app_name(""), "ZipMania");
         assert_ne!(app_name("ko"), type_name("zip", "ko"));
+    }
+}
+
+/// macOS Info.plist 대조, 문서 유형 = READ_EXTS 정본 + 기본 연결 목록, 서비스 이름 = 정본 영어 (D3.22)
+#[cfg(test)]
+mod info_plist_tests {
+    use std::collections::BTreeSet;
+
+    use super::DEFAULT_ASSOC_EXTS;
+
+    const PLIST: &str = include_str!("../macos/Info.plist");
+
+    /// 시스템 유형이 있는 확장자(macOS 15 실측), 나머지는 우리 유형을 들여온다
+    const SYSTEM: &[(&str, &str)] = &[
+        ("7z", "org.7-zip.7-zip-archive"),
+        ("zip", "public.zip-archive"),
+        ("jar", "com.sun.java-archive"),
+        ("rar", "com.rarlab.rar-archive"),
+        ("cab", "com.microsoft.cab"),
+        ("tar", "public.tar-archive"),
+        ("gz", "org.gnu.gnu-zip-archive"),
+        ("gzip", "org.gnu.gnu-zip-archive"),
+        ("tgz", "org.gnu.gnu-zip-tar-archive"),
+        ("bz2", "public.bzip2-archive"),
+        ("tbz", "public.tar-bzip2-archive"),
+        ("tbz2", "public.tar-bzip2-archive"),
+        ("xz", "org.tukaani.xz-archive"),
+        ("txz", "org.tukaani.tar-xz-archive"),
+        ("z", "public.z-archive"),
+        ("iso", "public.iso-image"),
+        ("img", "com.apple.disk-image-udif"),
+        ("dmg", "com.apple.disk-image-udif"),
+        ("cpio", "public.cpio-archive"),
+        ("xar", "com.apple.xar-archive"),
+        ("pkg", "com.apple.installer-package-archive"),
+    ];
+
+    /// key 다음부터 end 앞까지
+    fn between<'a>(s: &'a str, key: &str, end: &str) -> &'a str {
+        let i = s.find(key).unwrap_or_else(|| panic!("{key} 없음")) + key.len();
+        let j = s[i..].find(end).map(|j| i + j).unwrap_or(s.len());
+        &s[i..j]
+    }
+
+    /// 모든 string 값
+    fn strings(s: &str) -> Vec<String> {
+        s.split("<string>").skip(1).filter_map(|t| t.split("</string>").next()).map(str::to_string).collect()
+    }
+
+    fn uti(ext: &str) -> String {
+        SYSTEM.iter().find(|(e, _)| *e == ext).map(|(_, u)| u.to_string()).unwrap_or(format!("net.kilho.zipmania.{ext}"))
+    }
+
+    #[test]
+    fn info_plist_가_정본을_덮는다() {
+        let read: BTreeSet<&str> = zipmania_archive::READ_EXTS.iter().copied().collect();
+        let system: BTreeSet<&str> = SYSTEM.iter().map(|(e, _)| *e).collect();
+        assert!(system.is_subset(&read), "정본에 없는 시스템 표: {:?}", system.difference(&read).collect::<Vec<_>>());
+
+        // 들여온 유형 = 정본 - 시스템 표, 식별자 규칙 net.kilho.zipmania.<ext>
+        let imported = between(PLIST, "<key>UTImportedTypeDeclarations</key>", "<key>NSServices</key>");
+        let mut ours = BTreeSet::new();
+        for d in imported.split("<key>UTTypeIdentifier</key>").skip(1) {
+            let id = strings(&d[..d.find("</string>").unwrap()]);
+            let ext = strings(between(d, "<key>public.filename-extension</key>", "</array>"));
+            assert_eq!(ext.len(), 1);
+            assert_eq!(id, [format!("net.kilho.zipmania.{}", ext[0])]);
+            assert!(ours.insert(ext[0].clone()), "중복 {}", ext[0]);
+        }
+        let want: BTreeSet<String> = read.difference(&system).map(|e| e.to_string()).collect();
+        assert_eq!(ours, want);
+
+        // 문서 유형 = 모든 확장자의 유형, 기본 연결 목록은 Default 순위
+        let docs = between(PLIST, "<key>CFBundleDocumentTypes</key>", "<key>UTImportedTypeDeclarations</key>");
+        let mut default = BTreeSet::new();
+        let mut all = BTreeSet::new();
+        for d in docs.split("<key>CFBundleTypeName</key>").skip(1) {
+            let rank = strings(between(d, "<key>LSHandlerRank</key>", "</string>"));
+            let types = strings(between(d, "<key>LSItemContentTypes</key>", "</array>"));
+            if rank == ["Default"] {
+                default.extend(types.iter().cloned());
+            }
+            all.extend(types);
+        }
+        for ext in &read {
+            assert!(all.contains(&uti(ext)), "{ext} 의 유형이 문서 유형에 없음");
+        }
+        for ext in DEFAULT_ASSOC_EXTS {
+            assert!(default.contains(&uti(ext)), "{ext} 는 Default 순위여야 함");
+        }
+    }
+
+    #[test]
+    fn info_plist_서비스_이름이_정본과_같다() {
+        let services = between(PLIST, "<key>NSServices</key>", "</plist>");
+        let titles: Vec<String> = services
+            .split("<key>NSMenuItem</key>")
+            .skip(1)
+            .map(|d| strings(between(d, "<key>default</key>", "</dict>")).remove(0))
+            .collect();
+        let want: Vec<String> = zipmania_i18n::MAC_SERVICE_KEYS.iter().map(|k| zipmania_i18n::text(k, "en").to_string()).collect();
+        assert_eq!(titles, want);
     }
 }

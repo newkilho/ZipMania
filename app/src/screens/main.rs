@@ -7,15 +7,12 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use kilhoui::{key, mods, Document, Element};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, MessageBoxW, SetTimer, IDYES, MB_ICONQUESTION, MB_ICONWARNING, MB_YESNO,
-};
+use crate::wnd::{HWND, LPARAM, WPARAM};
 use zipmania_archive::{ArchiveEntry, ScanEntry, TestEntry};
 
 use crate::jobs::{self, Fault, JobEvent, WM_JOB};
 use crate::models::{CompressLaunch, ExtractContext};
-use crate::screens::vlist::{row_index_of, VList};
+use crate::screens::vlist::{reveal_row, row_index_of, snap_rows, VList};
 use crate::settings;
 use crate::text::{err_text, format_size, missing_log_lines, t, tf};
 use crate::update::language_from;
@@ -133,6 +130,7 @@ struct State {
     anchor: Option<usize>,
     cursor: Option<usize>,
     loading: bool,
+    name_enc: Option<String>,
     tree: Vec<TreeRow>,
     expanded: HashSet<String>,
     tree_focus: bool,
@@ -453,6 +451,7 @@ fn new_state(is_main: bool) -> Shared {
         anchor: None,
         cursor: None,
         loading: false,
+        name_enc: None,
         tree: Vec::new(),
         expanded: HashSet::new(),
         tree_focus: false,
@@ -614,9 +613,7 @@ impl wnd::Handler for Handler {
                 render_progress(&doc, &self.state.borrow());
             }
             TIMER_TOAST => {
-                unsafe {
-                    let _ = KillTimer(Some(win.hwnd), TIMER_TOAST);
-                }
+                wnd::kill_timer(win.hwnd, TIMER_TOAST);
                 hide_toast(&win.view.document(), &self.state);
             }
             _ => {}
@@ -631,6 +628,7 @@ impl wnd::Handler for Handler {
         drop(st);
         // 보이는 행 수가 달라졌다
         render_rows(&win.view.document(), &self.state);
+        fit_tree(&win.view.document());
         if self.state.borrow().rep.is_some() {
             render_report(&win.view.document(), &self.state);
         }
@@ -664,10 +662,8 @@ impl wnd::Handler for Handler {
             (st.is_main, st.geom)
         };
         jobs::JOBS.retire_session(&hwnd.to_string());
-        unsafe {
-            let _ = KillTimer(Some(win.hwnd), TIMER_TICK);
-            let _ = KillTimer(Some(win.hwnd), TIMER_TOAST);
-        }
+        wnd::kill_timer(win.hwnd, TIMER_TICK);
+        wnd::kill_timer(win.hwnd, TIMER_TOAST);
         if is_main {
             wingeom::save(&geom);
             MAIN.with(|m| *m.borrow_mut() = None);
@@ -712,17 +708,8 @@ impl wnd::Handler for Handler {
         if let (true, Some(archive)) = (editable, archive) {
             let name = file_name_of(&archive);
             let count = paths.len().to_string();
-            let text = wnd::wide(&tf("edit.addDroppedConfirm", &lang, &[("count", &count), ("name", &name)]));
-            let title = wnd::wide(t("toolbar.addFile", &lang));
-            let answer = unsafe {
-                MessageBoxW(
-                    Some(win.hwnd),
-                    windows::core::PCWSTR(text.as_ptr()),
-                    windows::core::PCWSTR(title.as_ptr()),
-                    MB_YESNO | MB_ICONQUESTION,
-                )
-            };
-            if answer == IDYES {
+            let text = tf("edit.addDroppedConfirm", &lang, &[("count", &count), ("name", &name)]);
+            if wnd::confirm(win.hwnd, t("toolbar.addFile", &lang), &text, false) {
                 start_edit(&win.view.document(), &self.state, paths, Vec::new());
             }
             return;
@@ -770,7 +757,7 @@ fn dispatch(shared: &Shared, ev: JobEvent) {
         JobEvent::Error(e) => on_job_error(shared, &e.job_id, &e.code, &e.message),
         JobEvent::TestReport { job_id, entries } => on_report(shared, &job_id, Some(entries), None),
         JobEvent::ScanReport { job_id, entries } => on_report(shared, &job_id, None, Some(entries)),
-        JobEvent::Listed { archive, password, result } => on_listed(shared, archive, password, result),
+        JobEvent::Listed { archive, password, encoding, result } => on_listed(shared, archive, password, encoding, result),
         JobEvent::Preview { archive, inner, result } => on_preview(shared, &archive, &inner, result),
         JobEvent::EntryReady { archive, inner, result } => on_entry_ready(shared, &archive, &inner, result),
         JobEvent::Verified { .. } | JobEvent::FolderScanned { .. } => {}
@@ -793,6 +780,7 @@ fn render(win: &Window, shared: &Shared) {
         (ui::html(&ui::MAIN, &st.lang), ui::is_dark(&st.theme))
     };
     let _ = win.view.load_html(&src);
+    ui::apply_dir(&win.view, &shared.borrow().lang);
     ui::apply_theme(&win.view, &ui::MAIN, dark);
     {
         let mut st = shared.borrow_mut();
@@ -813,9 +801,7 @@ fn refresh_all(doc: &Document<'_>, shared: &Shared) {
         if let Some(lp) = doc.get_element_by_id("left-pane") {
             let _ = lp.set_attribute("style", &format!("width:{}px", st.left_width));
         }
-        if let Some(h) = doc.get_element_by_id("head-row") {
-            let _ = h.set_attribute("style", &st.cols_style());
-        }
+        sync_head(doc, &st);
     }
     render_screen(doc, &shared.borrow());
     render_toolbar(doc, &shared.borrow());
@@ -919,7 +905,7 @@ fn render_tree(doc: &Document<'_>, shared: &Shared) {
         let Ok(node) = doc.create_element("div") else { continue };
         let _ = node.set_attribute("class", if active.as_deref() == Some(r.path.as_str()) { "node active" } else { "node" });
         let _ = node.set_attribute("data-index", &i.to_string());
-        let _ = node.set_attribute("style", &format!("padding-left:{}px", r.depth * 14 + 6));
+        let _ = node.set_attribute("style", &format!("padding-inline-start:{}px", r.depth * 14 + 6));
         if r.has_children {
             if let Ok(chev) = doc.create_element("img") {
                 let _ = chev.set_attribute("class", "chev");
@@ -939,12 +925,44 @@ fn render_tree(doc: &Document<'_>, shared: &Shared) {
         }
         if let Ok(name) = doc.create_element("span") {
             let _ = name.set_attribute("class", "name");
+            let _ = name.set_attribute("dir", "auto");
             let _ = name.set_attribute("title", &r.name);
             let _ = name.set_text_content(&r.name);
             let _ = node.append_child(name);
         }
         let _ = tree.append_child(node);
     }
+    drop(st);
+    if let Ok(pad) = doc.create_element("div") {
+        let _ = pad.set_attribute("class", "tree-pad");
+        let _ = tree.append_child(pad);
+    }
+    fit_tree(doc);
+}
+
+/// 트리 행 높이 = 첫 노드 높이, 노드 없음/레이아웃 전 = 0
+fn tree_row_h(tree: Element<'_>) -> f32 {
+    tree.children()
+        .find(|c| !c.is_text() && c.attribute("data-index").is_some())
+        .map(|c| c.bounding_rect().h)
+        .unwrap_or(0.0)
+}
+
+/// 트리 끝 여백(tree-pad) = 보이는 높이 mod 행 높이, 최대 스크롤도 행 높이의 배수 (D3.19)
+fn fit_tree(doc: &Document<'_>) {
+    let Some(tree) = doc.get_element_by_id("tree") else { return };
+    let Some(pad) = tree.children().filter(|c| !c.is_text()).last().filter(|c| c.attribute("data-index").is_none()) else {
+        return;
+    };
+    let row_h = tree_row_h(tree);
+    if row_h <= 0.0 {
+        return;
+    }
+    let n = tree.children().filter(|c| c.attribute("data-index").is_some()).count();
+    let h = tree.bounding_rect().h;
+    let total = n as f32 * row_h;
+    let tail = if total > h { h % row_h } else { 0.0 };
+    let _ = pad.set_attribute("style", &format!("height:{tail}px"));
 }
 
 /// 표의 보이는 행(가상 목록)
@@ -986,6 +1004,20 @@ fn render_rows(doc: &Document<'_>, shared: &Shared) {
     });
 }
 
+/// 헤더 행 = 컬럼 너비 + 본문 가로 스크롤만큼 시작 쪽 이동(thead 는 overflow:hidden 이라 scroll_to 무효)
+/// scroll_x = LTR 0..max, RTL -max..0 → 어느 쪽이든 -|x|
+fn sync_head(doc: &Document<'_>, st: &State) {
+    let Some(h) = doc.get_element_by_id("head-row") else { return };
+    let x = doc.get_element_by_id("files").map(|f| f.scroll_offset().0).unwrap_or(0.0);
+    let _ = h.set_attribute("style", &format!("{};margin-inline-start:{}px", st.cols_style(), -x.abs()));
+}
+
+/// 마우스 → 목록 내용 좌표(vspacer 기준, 스크롤/글 방향 무관)
+fn list_xy(doc: &Document<'_>, mx: f32, my: f32) -> Option<(f32, f32)> {
+    let r = doc.get_element_by_id("vspacer")?.bounding_rect();
+    Some((mx - r.x, my - r.y))
+}
+
 /// 선택 표시만 갱신(스크롤 없이)
 fn mark_rows(doc: &Document<'_>, st: &State) {
     let Some(pool) = doc.get_element_by_id("vrows") else { return };
@@ -1005,6 +1037,14 @@ fn render_status(doc: &Document<'_>, st: &State) {
     let Some(right) = doc.get_element_by_id("st-right") else { return };
     for c in left.children().chain(right.children()).collect::<Vec<_>>() {
         c.remove();
+    }
+    // 이름 인코딩 선택 = 옛 인코딩 이름이 있는 아카이브만 (D3.25)
+    if let Some(sel) = doc.get_element_by_id("st-enc") {
+        let enc = st.archive.as_ref().and(st.name_enc.as_deref());
+        sel.class_list().set("hidden", enc.is_none());
+        if let Some(id) = enc {
+            let _ = sel.set_value(id);
+        }
     }
     if st.archive.is_none() {
         return;
@@ -1027,7 +1067,7 @@ fn render_status(doc: &Document<'_>, st: &State) {
     if items > 0 {
         add(left, "", &tf("status.items", lang, &[("count", &items.to_string())]));
         add(left, "dot", "·");
-        add(left, "", &format_size(total));
+        add(left, "num", &format_size(total));
         if sel_count > 0 {
             add(left, "dot", "·");
             add(
@@ -1140,9 +1180,7 @@ fn show_result(doc: &Document<'_>, shared: &Shared, status: &str, message: &str)
     set_text(doc, "toast-msg", message);
     set_hidden(doc, "toast", false);
     shared.borrow_mut().toast_shown = true;
-    unsafe {
-        SetTimer(Some(hwnd), TIMER_TOAST, TOAST_MS, None);
-    }
+    wnd::set_timer(hwnd, TIMER_TOAST, TOAST_MS);
 }
 
 fn hide_toast(doc: &Document<'_>, shared: &Shared) {
@@ -1264,7 +1302,13 @@ fn open_archive(shared: &Shared, path: String, password: Option<String>) {
     ops::list_archive(hwnd.0 as isize, path, password);
 }
 
-fn on_listed(shared: &Shared, archive: String, _password: Option<String>, result: Result<Vec<ArchiveEntry>, Fault>) {
+fn on_listed(
+    shared: &Shared,
+    archive: String,
+    _password: Option<String>,
+    encoding: Option<String>,
+    result: Result<Vec<ArchiveEntry>, Fault>,
+) {
     shared.borrow_mut().loading = false;
     with_doc(shared, |doc, sh| {
         match result {
@@ -1280,6 +1324,7 @@ fn on_listed(shared: &Shared, archive: String, _password: Option<String>, result
                         })
                         .collect();
                     st.archive = Some(archive.clone());
+                    st.name_enc = encoding;
                     if !same {
                         st.current.clear();
                         st.flat = false;
@@ -1451,9 +1496,7 @@ fn reveal_tree_node(doc: &Document<'_>, shared: &Shared) {
     };
     let Some(idx) = idx else { return };
     let Some(tree) = doc.get_element_by_id("tree") else { return };
-    if let Some(node) = tree.children().nth(idx) {
-        node.scroll_into_view();
-    }
+    reveal_row(tree, idx, tree_row_h(tree));
 }
 
 fn toggle_flat(doc: &Document<'_>, shared: &Shared) {
@@ -1642,9 +1685,7 @@ fn start_edit(doc: &Document<'_>, shared: &Shared, add: Vec<String>, remove: Vec
         Ok(id) => {
             shared.borrow_mut().job =
                 Some(ActiveJob { id, percent: 0, current: String::new(), started: Instant::now() });
-            unsafe {
-                SetTimer(Some(hwnd), TIMER_TICK, 1000, None);
-            }
+            wnd::set_timer(hwnd, TIMER_TICK, 1000);
             render_progress(doc, &shared.borrow());
             render_toolbar(doc, &shared.borrow());
         }
@@ -1691,9 +1732,7 @@ fn finish_job(shared: &Shared) {
         st.job = None;
         st.hwnd
     };
-    unsafe {
-        let _ = KillTimer(Some(hwnd), TIMER_TICK);
-    }
+    wnd::kill_timer(hwnd, TIMER_TICK);
 }
 
 fn on_job_done(
@@ -2051,17 +2090,8 @@ fn delete_archive(doc: &Document<'_>, shared: &Shared) {
         return;
     }
     let name = file_name_of(&archive);
-    let text = wnd::wide(&tf("ctx.deleteConfirm", &lang, &[("name", &name)]));
-    let title = wnd::wide(t("ctx.deleteArchive", &lang));
-    let answer = unsafe {
-        MessageBoxW(
-            Some(hwnd),
-            windows::core::PCWSTR(text.as_ptr()),
-            windows::core::PCWSTR(title.as_ptr()),
-            MB_YESNO | MB_ICONWARNING,
-        )
-    };
-    if answer != IDYES {
+    let text = tf("ctx.deleteConfirm", &lang, &[("name", &name)]);
+    if !wnd::confirm(hwnd, t("ctx.deleteArchive", &lang), &text, true) {
         return;
     }
     match std::fs::remove_file(&archive) {
@@ -2242,6 +2272,18 @@ fn wire(doc: Document<'_>, shared: &Shared) {
         let sh = shared.clone();
         b.on("click", move |_| toggle_flat(&doc, &sh));
     }
+    // 이름 인코딩 바꾸기 → 그 아카이브에 기록 후 목록 다시 읽기 (D3.25)
+    if let Some(sel) = el("st-enc") {
+        let sh = shared.clone();
+        sel.on("change", move |ev| {
+            let id = ev.target().value();
+            let archive = sh.borrow().archive.clone();
+            if let Some(a) = archive {
+                ops::set_name_encoding(&a, &id);
+                reload_entries(&sh);
+            }
+        });
+    }
     if let Some(b) = el("tb-settings") {
         b.on("click", move |_| {
             crate::screens::settings::open(Some(hwnd));
@@ -2303,6 +2345,12 @@ fn wire(doc: Document<'_>, shared: &Shared) {
     }
     // 폴더 트리
     if let Some(tree) = el("tree") {
+        tree.on("scroll", move |_| {
+            fit_tree(&doc);
+            if let Some(t) = doc.get_element_by_id("tree") {
+                snap_rows(t, tree_row_h(t));
+            }
+        });
         let sh = shared.clone();
         tree.on("click", move |ev| {
             let target = ev.target();
@@ -2365,7 +2413,15 @@ fn wire(doc: Document<'_>, shared: &Shared) {
     // 표 본문: 스크롤, 빈 영역 마퀴, 우클릭
     if let Some(files) = el("files") {
         let sh = shared.clone();
-        files.on("scroll", move |_| render_rows(&doc, &sh));
+        files.on("scroll", move |_| {
+            // 행 경계로 옮겼으면 그 scroll 이벤트가 이미 그렸다
+            let list = sh.borrow().list;
+            if list.snap(&doc) {
+                return;
+            }
+            render_rows(&doc, &sh);
+            sync_head(&doc, &sh.borrow());
+        });
         let sh = shared.clone();
         files.on("mousedown", move |ev| {
             sh.borrow_mut().tree_focus = false;
@@ -2385,11 +2441,8 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             if ev.button() != 0 || sh.borrow().rows.is_empty() {
                 return;
             }
-            let Some(body) = doc.get_element_by_id("files") else { return };
-            let rc = body.bounding_rect();
-            let (ox, oy) = body.scroll_offset();
             let (mx, my) = ev.mouse();
-            let (x, y) = (mx - rc.x + ox, my - rc.y + oy);
+            let Some((x, y)) = list_xy(&doc, mx, my) else { return };
             let ctrl = ev.mods() & mods::CTRL != 0;
             {
                 let mut st = sh.borrow_mut();
@@ -2470,7 +2523,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             if sh.borrow().gutter_drag {
                 let Some(ws) = doc.get_element_by_id("workspace") else { return };
                 let rc = ws.bounding_rect();
-                let mut w = mx - rc.x;
+                let mut w = if ui::doc_rtl(&doc) { rc.x + rc.w - mx } else { mx - rc.x };
                 let max = (rc.w - RIGHT_MIN).max(LEFT_MIN);
                 w = w.clamp(LEFT_MIN, max);
                 sh.borrow_mut().left_width = w;
@@ -2483,22 +2536,17 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             // 컬럼 너비
             let resizing = sh.borrow().resizing;
             if let Some((i, sx, sw)) = resizing {
-                let w = (sw + (mx - sx)).max(COL_MIN[i]).round();
+                let d = if ui::doc_rtl(&doc) { sx - mx } else { mx - sx };
+                let w = (sw + d).max(COL_MIN[i]).round();
                 sh.borrow_mut().col_w[i] = w;
-                let style = sh.borrow().cols_style();
-                if let Some(h) = doc.get_element_by_id("head-row") {
-                    let _ = h.set_attribute("style", &style);
-                }
                 render_rows(&doc, &sh);
+                sync_head(&doc, &sh.borrow());
                 return;
             }
             // 마퀴
             let has_marquee = sh.borrow().marquee.is_some();
             if has_marquee {
-                let Some(body) = doc.get_element_by_id("files") else { return };
-                let rc = body.bounding_rect();
-                let (ox, oy) = body.scroll_offset();
-                let (x, y) = (mx - rc.x + ox, my - rc.y + oy);
+                let Some((x, y)) = list_xy(&doc, mx, my) else { return };
                 let (left, top, w, h, first, last, base) = {
                     let st = sh.borrow();
                     let m = st.marquee.as_ref().unwrap();
@@ -2704,7 +2752,12 @@ fn wire(doc: Document<'_>, shared: &Shared) {
     }
     if let Some(body) = el("rep-body") {
         let sh = shared.clone();
-        body.on("scroll", move |_| render_report(&doc, &sh));
+        body.on("scroll", move |_| {
+            let list = sh.borrow().rep_list;
+            if !list.snap(&doc) {
+                render_report(&doc, &sh);
+            }
+        });
     }
 }
 

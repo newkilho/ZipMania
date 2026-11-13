@@ -1,4 +1,8 @@
-//! 확장자, 폴더 → Windows 시스템 아이콘 PNG, SHGetFileInfoW + GDI → RGBA8 PNG, 비-Windows = None 스텁
+//! 확장자, 폴더 → Windows 시스템 아이콘 PNG, SHGetFileInfoW + GDI → RGBA8 PNG
+//! macOS = NSWorkspace 아이콘을 32px 비트맵에 그려 PNG(CSS 가 16px 로, Retina 선명) (D3.22)
+
+#[cfg(target_os = "macos")]
+pub use mac::{icon_png, path_icon_png};
 
 /// 아이콘 추출 직렬화 잠금, SHGetFileInfoW 동시 호출 경합 방지
 #[cfg(windows)]
@@ -294,7 +298,7 @@ fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// 비-Windows 스텁, 항상 None
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn icon_png(_ext: &str, _is_dir: bool) -> Option<Vec<u8>> {
     None
 }
@@ -306,9 +310,67 @@ pub fn display_name(_path: &str) -> Option<String> {
 }
 
 /// 비-Windows 스텁, 경로용
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn path_icon_png(_path: &str) -> Option<Vec<u8>> {
     None
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use objc2::AllocAnyThread;
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSWorkspace};
+    use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+
+    const PX: isize = 32;
+
+    /// 확장자(소문자, 점 없음) + 폴더 여부 → 시스템 아이콘 PNG, 실패 = None
+    pub fn icon_png(ext: &str, is_dir: bool) -> Option<Vec<u8>> {
+        let ty = if is_dir {
+            "public.folder"
+        } else if ext.is_empty() {
+            "public.data"
+        } else {
+            ext
+        };
+        #[allow(deprecated)]
+        let img = NSWorkspace::sharedWorkspace().iconForFileType(&NSString::from_str(ty));
+        render(&img)
+    }
+
+    /// 실제 경로 → 시스템 아이콘 PNG(특수 폴더 고유 아이콘 반영)
+    pub fn path_icon_png(path: &str) -> Option<Vec<u8>> {
+        let img = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path));
+        render(&img)
+    }
+
+    /// NSImage → PX×PX RGBA 비트맵 → PNG
+    fn render(img: &NSImage) -> Option<Vec<u8>> {
+        // SAFETY: 평면 포인터 null = 비트맵이 버퍼를 스스로 할당
+        let rep = unsafe {
+            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                NSBitmapImageRep::alloc(),
+                std::ptr::null_mut(),
+                PX,
+                PX,
+                8,
+                4,
+                true,
+                false,
+                NSDeviceRGBColorSpace,
+                0,
+                0,
+            )
+        }?;
+        let ctx = NSGraphicsContext::graphicsContextWithBitmapImageRep(&rep)?;
+        NSGraphicsContext::saveGraphicsState_class();
+        NSGraphicsContext::setCurrentContext(Some(&ctx));
+        img.drawInRect(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(PX as f64, PX as f64)));
+        ctx.flushGraphics();
+        NSGraphicsContext::restoreGraphicsState_class();
+        // SAFETY: 빈 속성 사전
+        let data = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }?;
+        Some(data.to_vec())
+    }
 }
 
 #[cfg(all(test, windows))]

@@ -25,10 +25,22 @@ use super::{
 };
 use codec::Method;
 
-/// CP949/EUC-KR 바이트열 → 문자열, EGG = UTF-8 플래그 없을 때, ALZ = 항상
-fn decode_legacy(raw: &[u8]) -> String {
-    let (text, _, _) = encoding_rs::EUC_KR.decode(raw);
-    text.into_owned()
+/// 옛 이름 인코딩, 사용자 선택 → CP949(한국 형식) (D3.25)
+fn legacy_enc(archive: &str) -> crate::names::NameEnc {
+    crate::names::override_for(archive).unwrap_or(crate::names::NameEnc::Cp949)
+}
+
+/// 아카이브 이름 인코딩 조회, 화면의 인코딩 선택용, 옛 이름 없음 = None
+pub fn name_encoding(archive: &str) -> Option<crate::names::NameEnc> {
+    let data = load(archive).ok()?;
+    let legacy = if egg::sniff(&data) {
+        egg::parse(&data).ok()?.files.iter().any(|f| f.has_legacy_name())
+    } else if alz::sniff(&data) {
+        alz::parse(&data).ok()?.files.iter().any(|f| !f.raw_name.is_ascii())
+    } else {
+        false
+    };
+    legacy.then(|| legacy_enc(archive))
 }
 
 /// 포맷 무관 정규화 항목, 목록, 해제, 읽기 공용
@@ -40,6 +52,7 @@ pub struct Item {
     pub crc: Option<u32>,
     pub is_dir: bool,
     pub modified: String,
+    pub mtime: Option<std::time::SystemTime>,
     pub enc: Option<Enc>,
     pub blocks: Vec<BlockRef>,
 }
@@ -90,7 +103,7 @@ fn load(archive: &str) -> Result<Vec<u8>, ZipManiaError> {
 }
 
 /// 바이트열 파싱 → 정규화 항목 목록
-fn parse_items(data: &[u8]) -> Result<Vec<Item>, ZipManiaError> {
+fn parse_items(data: &[u8], enc: crate::names::NameEnc) -> Result<Vec<Item>, ZipManiaError> {
     if egg::sniff(data) {
         let ar = egg::parse(data)?;
         if ar.is_solid() {
@@ -109,12 +122,13 @@ fn parse_items(data: &[u8]) -> Result<Vec<Item>, ZipManiaError> {
             .files
             .iter()
             .map(|f| Item {
-                path: f.name().replace('\\', "/"),
+                path: f.name(enc).replace('\\', "/"),
                 size: f.size,
                 packed_size: f.packed_size(),
                 crc: f.crc(),
                 is_dir: f.is_dir(),
                 modified: f.modified(),
+                mtime: f.mtime(),
                 enc: f.zip_verify().map(|(verify, verify_byte)| Enc {
                     method: f.encrypt_method().unwrap_or(0),
                     verify,
@@ -145,12 +159,13 @@ fn parse_items(data: &[u8]) -> Result<Vec<Item>, ZipManiaError> {
             .files
             .iter()
             .map(|f| Item {
-                path: f.name().replace('\\', "/"),
+                path: f.name(enc).replace('\\', "/"),
                 size: f.unpacked_size,
                 packed_size: f.packed_size,
                 crc: Some(f.crc),
                 is_dir: f.is_dir(),
                 modified: f.modified(),
+                mtime: f.mtime(),
                 enc: if f.is_encrypted() {
                     Some(Enc {
                         method: 0, // ALZ 는 ZipCrypto 고정(ALZFormat::PreprocessDecrypt)
@@ -330,7 +345,7 @@ impl ArchiveBackend for Unegg {
 
     fn list(&self, archive: &str, _password: Option<&str>) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
         let data = load(archive)?;
-        let items = parse_items(&data)?;
+        let items = parse_items(&data, legacy_enc(archive))?;
         Ok(items
             .into_iter()
             .map(|i| ArchiveEntry {
@@ -354,7 +369,7 @@ impl ArchiveBackend for Unegg {
             Ok(d) => d,
             Err(e) => return ExtractResult::Failed(e),
         };
-        let items = match parse_items(&data) {
+        let items = match parse_items(&data, legacy_enc(&opts.archive)) {
             Ok(i) => i,
             Err(e) => return ExtractResult::Failed(e),
         };
@@ -375,7 +390,7 @@ impl ArchiveBackend for Unegg {
 
     fn test(&self, archive: &str, password: Option<&str>) -> Result<(), ZipManiaError> {
         let data = load(archive)?;
-        let items = parse_items(&data)?;
+        let items = parse_items(&data, legacy_enc(archive))?;
         for item in items.iter().filter(|i| !i.is_dir) {
             // 결과 폐기 → 미적재 싱크로 스트리밍, 검사 목적으로 메모리 적재 불필요
             read_item_to(&data, item, password, 0, &mut std::io::sink())?;
@@ -390,7 +405,7 @@ impl ArchiveBackend for Unegg {
         password: Option<&str>,
     ) -> Result<Vec<u8>, ZipManiaError> {
         let data = load(archive)?;
-        let items = parse_items(&data)?;
+        let items = parse_items(&data, legacy_enc(archive))?;
         let item = find_item(&items, inner_path)?;
         read_item(&data, item, password)
     }
@@ -404,10 +419,10 @@ impl ArchiveBackend for Unegg {
         password: Option<&str>,
     ) -> Result<(), ZipManiaError> {
         let data = load(archive)?;
-        let items = parse_items(&data)?;
+        let items = parse_items(&data, legacy_enc(archive))?;
         let item = find_item(&items, inner_path)?;
         // 대상 truncate 금지, 전체 해제와 같은 StagedFile 로 옆에 쓰고 성공 시 이동
-        let (out, staged) = crate::outfile::StagedFile::create(dest_file).map_err(|e| {
+        let (out, mut staged) = crate::outfile::StagedFile::create(dest_file).map_err(|e| {
             ZipManiaError::new("io_error", format!("파일을 만들지 못했습니다: {e}"))
         })?;
         let mut out = std::io::BufWriter::new(out);
@@ -435,6 +450,7 @@ impl ArchiveBackend for Unegg {
                 format!("목록은 {}바이트인데 {wrote}바이트가 나왔습니다", item.size),
             ));
         }
+        staged.set_mtime(item.mtime);
         staged.commit()
     }
 
@@ -447,7 +463,7 @@ impl ArchiveBackend for Unegg {
         password: Option<&str>,
     ) -> Result<(), ZipManiaError> {
         let data = load(archive)?;
-        let items = parse_items(&data)?;
+        let items = parse_items(&data, legacy_enc(archive))?;
         let item = find_item(&items, inner_path)?;
         read_item_to(&data, item, password, 0, &mut writer)?;
         writer

@@ -74,6 +74,8 @@ pub fn extract_all(
     let mut done: u64 = 0;
     // 크기 불일치, 생성 실패, 풀지 못한 항목 전부
     let mut missing: Vec<MissingItem> = Vec::new();
+    // 폴더 시각 = 파일을 다 쓴 뒤 (D3.24)
+    let mut dir_times = crate::stamp::DirTimes::default();
 
     for item in targets {
         if canceled(&cancel) {
@@ -104,6 +106,8 @@ pub fn extract_all(
                     MissingReason::CreateDir,
                     e.to_string(),
                 ));
+            } else if opts.keep_paths {
+                dir_times.push(&target, item.mtime);
             }
             continue;
         }
@@ -131,7 +135,7 @@ pub fn extract_all(
         }
         // 기존 파일 truncate 없이 임시 파일에 기록(crate::outfile, 7z, zip 공용)
         // 내용은 블록 단위 스트리밍, Vec 수집 금지
-        let (f, staged) = match crate::outfile::StagedFile::create(&target) {
+        let (f, mut staged) = match crate::outfile::StagedFile::create(&target) {
             Ok(v) => v,
             Err(e) => {
                 return ExtractResult::Failed(ZipManiaError::new(
@@ -168,6 +172,7 @@ pub fn extract_all(
                     done += item.size;
                     continue;
                 }
+                staged.set_mtime(item.mtime);
                 if let Err(e) = staged.commit() {
                     return ExtractResult::Failed(e);
                 }
@@ -193,6 +198,7 @@ pub fn extract_all(
         done += item.size;
     }
 
+    dir_times.apply();
     on_progress(Progress::finished(total));
     // 누락 항목 있으면 ok 아님, 앱이 ok 를 보고 [해제 후 원본 삭제] 수행
     ExtractResult::finish(missing)
@@ -216,6 +222,7 @@ mod dir_tests {
             crc: None,
             is_dir: true,
             modified: String::new(),
+            mtime: None,
             enc: None,
             blocks: Vec::new(),
         }

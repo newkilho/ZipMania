@@ -8,8 +8,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use kilhoui::{key, Document, Element};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use crate::wnd::{HWND, LPARAM, WPARAM};
 
 use crate::jobs::{self, JobEvent, WM_JOB};
 use crate::models::{ExtractBatchItem, ExtractContext, QuickAccess};
@@ -322,9 +321,7 @@ impl wnd::Handler for Handler {
     fn destroyed(&self, win: &Window) {
         jobs::discard(win.hwnd.0 as isize);
         jobs::JOBS.retire_session(&(win.hwnd.0 as isize).to_string());
-        unsafe {
-            let _ = KillTimer(Some(win.hwnd), TIMER_TICK);
-        }
+        wnd::kill_timer(win.hwnd, TIMER_TICK);
         OPEN.with(|o| *o.borrow_mut() = None);
     }
 
@@ -429,6 +426,7 @@ fn render(win: &Window, shared: &Shared) {
         (ui::html(&ui::EXTRACT, &st.lang), ui::is_dark(&settings::load().theme))
     };
     let _ = win.view.load_html(&src);
+    ui::apply_dir(&win.view, &shared.borrow().lang);
     ui::apply_theme(&win.view, &ui::EXTRACT, dark);
     let doc = win.view.document();
     load_browser(&doc, shared);
@@ -512,7 +510,7 @@ fn render_tree(doc: &Document<'_>, st: &State) {
         let active = norm(&row.path) == sel;
         let _ = node.set_attribute("class", if active { "dnode active" } else { "dnode" });
         let _ = node.set_attribute("data-index", &i.to_string());
-        let _ = node.set_attribute("style", &format!("padding-left:{}px", row.depth * 14 + 6));
+        let _ = node.set_attribute("style", &format!("padding-inline-start:{}px", row.depth * 14 + 6));
         if let Ok(chev) = doc.create_element("span") {
             let cls = if !row.has_children { "chev none" } else if row.expanded { "chev open" } else { "chev" };
             let _ = chev.set_attribute("class", cls);
@@ -530,6 +528,7 @@ fn render_tree(doc: &Document<'_>, st: &State) {
         }
         if let (Ok(span), Ok(text)) = (doc.create_element("span"), doc.create_text(&row.name)) {
             let _ = span.set_attribute("class", "dname");
+            let _ = span.set_attribute("dir", "auto");
             let _ = span.set_attribute("title", &row.name);
             let _ = span.append_child(text);
             let _ = node.append_child(span);
@@ -760,9 +759,7 @@ fn finish_with(shared: &Shared, status: &str, message: String) {
         };
         st.job_id = None;
         st.starting = false;
-        unsafe {
-            let _ = KillTimer(Some(st.hwnd), TIMER_TICK);
-        }
+        wnd::kill_timer(st.hwnd, TIMER_TICK);
     }
     refresh(shared);
     take_pending(shared);
@@ -934,9 +931,7 @@ fn start_extract(shared: &Shared) {
                 st.job.current.clear();
                 st.job.start(Instant::now());
             }
-            unsafe {
-                let _ = SetTimer(Some(hwnd), TIMER_TICK, 1000, None);
-            }
+            wnd::set_timer(hwnd, TIMER_TICK, 1000);
             refresh(shared);
         }
         Err(e) => {
@@ -1036,8 +1031,20 @@ fn finish_job(shared: &Shared, status: &str, missing: &[zipmania_archive::Missin
             run_batch_item(shared);
             return;
         }
-        let issue = shared.borrow().batch_issue;
+        let (issue, folders) = {
+            let st = shared.borrow();
+            let mut folders: Vec<String> = Vec::new();
+            for item in &st.batch {
+                let f = to_os_path(&item.dest);
+                if !folders.contains(&f) {
+                    folders.push(f);
+                }
+            }
+            (st.batch_issue, folders)
+        };
         finish_with(shared, if issue { "warning" } else { "ok" }, t("extract.doneEnd", &lang).to_string());
+        // 배치 = 모든 항목이 문제없이 끝났을 때만, 압축 창 배치와 같은 기준 (D3.27)
+        after_done(shared, !issue, folders);
         return;
     }
 
@@ -1064,16 +1071,26 @@ fn finish_job(shared: &Shared, status: &str, missing: &[zipmania_archive::Missin
     }
     .to_string();
     finish_with(shared, status, message);
+    let folder = shared.borrow().final_dest();
+    after_done(shared, ok, vec![folder]);
+}
 
-    let (open_after, auto_close, final_dest, hwnd, pending) = {
-        let st = shared.borrow();
-        (st.open_after, st.auto_close, st.final_dest(), st.hwnd, st.pending.is_some())
-    };
-    if ok && open_after {
-        let _ = fsdir::open_folder(&final_dest);
+/// 완료 후 동작([대상 폴더 열기], [창 닫기]), 단일/배치 공용, ok 아니면 없음 (D3.27)
+fn after_done(shared: &Shared, ok: bool, folders: Vec<String>) {
+    if !ok {
+        return;
     }
-    // 미뤄 둔 요청이 자동 닫기보다 먼저다
-    if ok && auto_close && !pending {
+    let (open_after, auto_close, hwnd, pending) = {
+        let st = shared.borrow();
+        (st.open_after, st.auto_close, st.hwnd, st.pending.is_some())
+    };
+    if open_after {
+        for f in folders.iter().filter(|f| !f.is_empty()) {
+            let _ = fsdir::open_folder(f);
+        }
+    }
+    // 미뤄 둔 요청이 자동 닫기보다 먼저
+    if auto_close && !pending {
         if let Some(w) = wnd::get(hwnd) {
             w.close();
         }
@@ -1262,7 +1279,8 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             }
             let Some(b) = doc.get_element_by_id("browser") else { return };
             let rc = b.bounding_rect();
-            let mut w = ev.mouse().0 - rc.x;
+            let mx = ev.mouse().0;
+            let mut w = if ui::doc_rtl(&doc) { rc.x + rc.w - mx } else { mx - rc.x };
             let max = rc.w - TREE_MIN;
             if w < QUICK_MIN {
                 w = QUICK_MIN;
@@ -1414,7 +1432,12 @@ fn toggle_row(doc: &Document<'_>, shared: &Shared, i: usize) {
 fn open_menu(doc: &Document<'_>, x: f32, y: f32) {
     let el = |id: &str| doc.get_element_by_id(id);
     if let Some(m) = el("menu") {
-        let _ = m.set_attribute("style", &format!("left:{x}px;top:{y}px"));
+        // RTL = 메뉴가 누른 자리의 왼쪽으로 펼침
+        let style = match doc.get_element_by_id("browser").filter(|_| ui::doc_rtl(doc)) {
+            Some(b) => format!("right:{}px;top:{y}px", b.bounding_rect().w - x),
+            None => format!("left:{x}px;top:{y}px"),
+        };
+        let _ = m.set_attribute("style", &style);
         m.class_list().remove("hidden");
     }
     if let Some(b) = el("menu-new") {

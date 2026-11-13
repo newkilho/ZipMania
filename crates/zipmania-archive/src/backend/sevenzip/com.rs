@@ -8,6 +8,7 @@ use std::ffi::c_void;
 
 use windows_core::{interface, HRESULT, IUnknown, IUnknown_Vtbl};
 
+use super::ffi::WChar;
 use super::prop::PropVariant;
 
 // ── HRESULT 상수 ──
@@ -72,7 +73,7 @@ pub unsafe trait IOutArchive: IUnknown {
 pub unsafe trait ISetProperties: IUnknown {
     pub unsafe fn SetProperties(
         &self,
-        names: *const *const u16,
+        names: *const *const WChar,
         values: *const PropVariant,
         num: u32,
     ) -> HRESULT;
@@ -161,7 +162,7 @@ pub unsafe trait IArchiveUpdateCallback: IUnknown {
 /// 해제, 열기용 암호 공급
 #[interface("23170F69-40C1-278A-0000-000500100000")]
 pub unsafe trait ICryptoGetTextPassword: IUnknown {
-    unsafe fn CryptoGetTextPassword(&self, password: *mut *const u16) -> HRESULT;
+    unsafe fn CryptoGetTextPassword(&self, password: *mut *const WChar) -> HRESULT;
 }
 
 /// 생성용 암호 공급, 정의 여부 + 암호
@@ -170,6 +171,6 @@ pub unsafe trait ICryptoGetTextPassword2: IUnknown {
     unsafe fn CryptoGetTextPassword2(
         &self,
         password_is_defined: *mut i32,
-        password: *mut *const u16,
+        password: *mut *const WChar,
     ) -> HRESULT;
 }

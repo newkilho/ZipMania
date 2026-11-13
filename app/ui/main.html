@@ -13,15 +13,15 @@
   <div class="toolbar" id="toolbar">
     <div class="group">
       <button class="tbtn" id="tb-open" title="{{toolbar.openTitle}}"><img class="ic" src="tb-open.svg" alt=""><span>{{common.open}}</span></button>
-      <button class="tbtn" id="tb-extract" title="{{toolbar.extractTitle}}" disabled><span class="ic-wrap"><img class="ic" src="tb-extract.svg" alt=""><img class="ic ink" src="tb-extract-ink.svg" alt=""></span><span>{{toolbar.extract}}</span></button>
-      <button class="tbtn" id="tb-new" title="{{toolbar.newArchiveTitle}}"><span class="ic-wrap"><img class="ic" src="tb-new.svg" alt=""><img class="ic ink" src="tb-new-ink.svg" alt=""></span><span>{{toolbar.newArchive}}</span></button>
+      <button class="tbtn" id="tb-extract" title="{{toolbar.extractTitle}}" disabled><img class="ic" src="tb-extract.svg" alt=""><span>{{toolbar.extract}}</span></button>
+      <button class="tbtn" id="tb-new" title="{{toolbar.newArchiveTitle}}"><img class="ic" src="tb-new.svg" alt=""><span>{{toolbar.newArchive}}</span></button>
     </div>
     <span class="divider"></span>
     <div class="group">
-      <button class="tbtn" id="tb-add" title="{{toolbar.addFileTitle}}" disabled><span class="ic-wrap"><img class="ic" src="tb-add.svg" alt=""><img class="ic ink" src="tb-add-ink.svg" alt=""></span><span>{{toolbar.addFile}}</span></button>
-      <button class="tbtn" id="tb-remove" title="{{toolbar.removeFileTitle}}" disabled><span class="ic-wrap"><img class="ic" src="tb-remove.svg" alt=""><img class="ic ink" src="tb-remove-ink.svg" alt=""></span><span>{{toolbar.removeFile}}</span></button>
-      <button class="tbtn" id="tb-test" title="{{toolbar.testTitle}}" disabled><span class="ic-wrap"><img class="ic" src="tb-test.svg" alt=""><img class="ic ink" src="tb-test-ink.svg" alt=""></span><span>{{toolbar.test}}</span></button>
-      <button class="tbtn" id="tb-scan" title="{{toolbar.virusScanTitle}}" disabled><span class="ic-wrap"><img class="ic" src="tb-scan.svg" alt=""><img class="ic ink" src="tb-scan-ink.svg" alt=""></span><span>{{toolbar.virusScan}}</span></button>
+      <button class="tbtn" id="tb-add" title="{{toolbar.addFileTitle}}" disabled><img class="ic" src="tb-add.svg" alt=""><span>{{toolbar.addFile}}</span></button>
+      <button class="tbtn" id="tb-remove" title="{{toolbar.removeFileTitle}}" disabled><img class="ic" src="tb-remove.svg" alt=""><span>{{toolbar.removeFile}}</span></button>
+      <button class="tbtn" id="tb-test" title="{{toolbar.testTitle}}" disabled><img class="ic" src="tb-test.svg" alt=""><span>{{toolbar.test}}</span></button>
+      <button class="tbtn" id="tb-scan" title="{{toolbar.virusScanTitle}}" disabled><img class="ic" src="tb-scan.svg" alt=""><span>{{toolbar.virusScan}}</span></button>
     </div>
     <span class="divider"></span>
     <div class="group">
@@ -71,7 +71,7 @@
           <div class="vspacer" id="vspacer">
             <div class="marquee hidden" id="marquee"></div>
             <div class="vrows" id="vrows">
-              <div class="row data" data-index="0"><div class="cell name"><img class="fi" src="sys-folder.png" alt=""><span class="fname"></span></div><div class="cell num"></div><div class="cell num"></div><div class="cell kind"></div><div class="cell date"></div></div>
+              <div class="row data" data-index="0"><div class="cell name"><img class="fi" src="sys-folder.png" alt=""><span class="fname" dir="auto"></span></div><div class="cell num"></div><div class="cell num"></div><div class="cell kind"></div><div class="cell date"></div></div>
             </div>
           </div>
         </div>
@@ -85,7 +85,7 @@
       <p class="hint">{{empty.hint}}</p>
       <div class="actions">
         <button class="action" id="empty-open"><img class="ic" src="tb-open.svg" alt=""><span>{{empty.openArchive}}</span></button>
-        <button class="action" id="empty-new"><span class="ic-wrap"><img class="ic" src="tb-new.svg" alt=""><img class="ic ink" src="tb-new-ink.svg" alt=""></span><span>{{empty.newArchive}}</span></button>
+        <button class="action" id="empty-new"><img class="ic" src="tb-new.svg" alt=""><span>{{empty.newArchive}}</span></button>
       </div>
     </div>
   </div>
@@ -112,6 +112,16 @@
   <div class="status-bar" id="status">
     <span class="left" id="st-left"></span>
     <span class="right" id="st-right"></span>
+    <select class="enc hidden" id="st-enc" title="{{encoding.title}}">
+      <option value="utf-8">{{encoding.utf8}}</option>
+      <option value="cp949">{{encoding.cp949}}</option>
+      <option value="shift_jis">{{encoding.shift_jis}}</option>
+      <option value="gbk">{{encoding.gbk}}</option>
+      <option value="big5">{{encoding.big5}}</option>
+      <option value="cp437">{{encoding.cp437}}</option>
+      <option value="cp866">{{encoding.cp866}}</option>
+      <option value="cp874">{{encoding.cp874}}</option>
+    </select>
   </div>
 
   <!-- Centered toast for ok/warning/canceled, auto-dismissed -->

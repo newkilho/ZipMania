@@ -114,8 +114,7 @@ fn read_subdirs(dir: &Path) -> Vec<DirNode> {
     };
     let mut out = Vec::new();
     for entry in read.flatten() {
-        // metadata() = 링크 추적 판정
-        let meta = match entry.metadata() {
+        let meta = match dir_meta(&entry) {
             Ok(m) => m,
             Err(_) => continue,
         };
@@ -133,10 +132,18 @@ fn read_subdirs(dir: &Path) -> Vec<DirNode> {
     out
 }
 
+/// 항목 메타데이터, macOS = 링크를 따라감(/tmp, /var 가 /private 링크), Windows = 링크 자신 (D3.22)
+fn dir_meta(entry: &std::fs::DirEntry) -> std::io::Result<std::fs::Metadata> {
+    #[cfg(not(windows))]
+    return std::fs::metadata(entry.path());
+    #[cfg(windows)]
+    entry.metadata()
+}
+
 /// 하위 디렉터리 유무(숨김 제외, 첫 항목에서 중단)
 fn has_subdir(dir: &Path) -> bool {
     match std::fs::read_dir(dir) {
-        Ok(read) => read.flatten().any(|e| match e.metadata() {
+        Ok(read) => read.flatten().any(|e| match dir_meta(&e) {
             Ok(m) => m.is_dir() && !is_hidden(&e.file_name().to_string_lossy(), &m),
             Err(_) => false,
         }),
@@ -194,8 +201,7 @@ pub fn open_folder(path: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = path;
-        Err("지원하지 않는 플랫폼입니다.".into())
+        mac_open(&[path]).map_err(|e| format!("폴더를 열지 못했습니다: {e}"))
     }
 }
 
@@ -271,8 +277,7 @@ pub fn run_default(path: &Path) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = path;
-        Err("지원하지 않는 플랫폼입니다.".into())
+        mac_open(&[&path.to_string_lossy()]).map_err(|e| format!("파일을 실행하지 못했습니다: {e}"))
     }
 }
 
@@ -289,9 +294,15 @@ pub fn reveal_file(path: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = path;
-        Err("지원하지 않는 플랫폼입니다.".into())
+        mac_open(&["-R", path]).map_err(|e| format!("파일 위치를 열지 못했습니다: {e}"))
     }
+}
+
+/// macOS open 명령(Finder, 기본 앱), 종료 코드까지 확인
+#[cfg(not(windows))]
+fn mac_open(args: &[&str]) -> Result<(), String> {
+    let st = std::process::Command::new("/usr/bin/open").args(args).status().map_err(|e| e.to_string())?;
+    if st.success() { Ok(()) } else { Err(st.to_string()) }
 }
 
 /// Windows 기본 앱 설정(ms-settings:defaultapps), 선택 창의 폴백

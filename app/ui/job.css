@@ -13,8 +13,8 @@
 }
 
 .job-view .batch-of {
-  margin-left: auto;
-  padding-left: 10px;
+  margin-inline-start: auto;
+  padding-inline-start: 10px;
   font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
@@ -57,9 +57,9 @@
   color: var(--text-muted);
 }
 
-/* Throughput on the left, speed / time / failures pushed to the right. */
+/* Throughput at the start, speed / time / failures pushed to the end. */
 .job-view .job-meta .bytes {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .job-view .job-meta .pct {
@@ -125,14 +125,14 @@
 }
 
 /* Spinner while running, same size as the result glyph in the same slot.
-   steps(24) lets the engine skip frames between steps (KilhoUI CPU note). */
+   steps(48) = 7.5 deg per step, smooth at half the CPU of linear (KilhoUI CPU note). */
 .job-view .r-ic.spin {
   width: 14px;
   height: 14px;
   border-radius: 50%;
   border: 2px solid var(--border);
   border-top-color: var(--accent);
-  animation: job-spin 800ms steps(24) infinite;
+  animation: job-spin 800ms steps(48) infinite;
 }
 
 @keyframes job-spin {

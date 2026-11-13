@@ -29,17 +29,10 @@ button, input, select, textarea {
 
 /* ---------- window frame ---------- */
 
-/* 1px accent line under the (always dark) caption. Content-side, so it is
-   the same on every window and follows the active state (G). */
 #app {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--window-border-active);
   background: var(--bg);
-}
-
-:root.ui-window-inactive #app {
-  border-top-color: var(--window-border-inactive);
 }
 
 .hidden {
@@ -124,6 +117,11 @@ select {
   cursor: default;
 }
 
+/* The engine draws the arrow at the physical right in every direction; keep RTL text clear of it. */
+:root[dir="rtl"] select {
+  padding-right: 30px;
+}
+
 /* Engine-owned popup for <select>, appended to <body> while open. */
 .ui-select-popup {
   background: var(--btn-bg);
@@ -143,6 +141,12 @@ select {
 .ui-select-option.active {
   background: var(--accent);
   color: var(--accent-contrast);
+}
+
+/* Hovering another option turns off the active highlight: one highlighted row only. */
+.ui-select-popup:has(.ui-select-option:hover) .ui-select-option.active:not(:hover) {
+  background: transparent;
+  color: var(--text);
 }
 
 .ui-select-option:disabled {
@@ -195,37 +199,6 @@ input[type=checkbox]:checked, input[type=radio]:checked {
 
 input[type=checkbox]:disabled, input[type=radio]:disabled {
   opacity: 0.5;
-}
-
-/* ---------- segmented control ---------- */
-
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.segmented .seg {
-  padding: 6px 14px;
-  border: none;
-  border-left: 1px solid var(--border);
-  background: var(--btn-bg);
-  color: var(--text);
-  cursor: default;
-}
-
-.segmented .seg:first-child {
-  border-left: none;
-}
-
-.segmented .seg:hover:not(.on) {
-  background: var(--surface);
-}
-
-.segmented .seg.on {
-  background: var(--accent);
-  color: var(--accent-contrast);
 }
 
 /* ---------- status boxes ---------- */

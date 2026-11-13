@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 맥 앱 번들 정보 (D3.22). build_mac.sh 가 __VERSION__, __BUILD__, __MIN_OS__ 를 바꿔 넣는다 -->
+<!-- 확장자 = READ_EXTS 정본의 사본, 앱 테스트 info_plist_가_정본을_덮는다 가 대조 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>ZipMania</string>
+  <key>CFBundleDisplayName</key><string>ZipMania</string>
+  <key>CFBundleIdentifier</key><string>net.kilho.zipmania</string>
+  <key>CFBundleExecutable</key><string>ZipMania</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>ZipMania</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+  <key>CFBundleVersion</key><string>__BUILD__</string>
+  <key>LSMinimumSystemVersion</key><string>__MIN_OS__</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSHumanReadableCopyright</key><string>© BNO Corp</string>
+  <!-- 표시 이름 = lproj 의 InfoPlist.strings (gen-strings --mac) -->
+  <key>LSHasLocalizedDisplayName</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <!-- 열기 = 연결 기본 목록은 Default, 나머지는 다음으로 열기에만 (D3.22) -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Archive</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Default</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.zip-archive</string>
+        <string>org.7-zip.7-zip-archive</string>
+        <string>com.rarlab.rar-archive</string>
+        <string>public.tar-archive</string>
+        <string>org.gnu.gnu-zip-archive</string>
+        <string>org.gnu.gnu-zip-tar-archive</string>
+        <string>public.bzip2-archive</string>
+        <string>org.tukaani.xz-archive</string>
+        <string>net.kilho.zipmania.egg</string>
+        <string>net.kilho.zipmania.alz</string>
+        <string>net.kilho.zipmania.cbz</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Archive</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>net.kilho.zipmania.zipx</string>
+        <string>com.sun.java-archive</string>
+        <string>net.kilho.zipmania.r00</string>
+        <string>net.kilho.zipmania.arj</string>
+        <string>net.kilho.zipmania.lzh</string>
+        <string>net.kilho.zipmania.lha</string>
+        <string>com.microsoft.cab</string>
+        <string>net.kilho.zipmania.ova</string>
+        <string>net.kilho.zipmania.tpz</string>
+        <string>net.kilho.zipmania.bzip2</string>
+        <string>public.tar-bzip2-archive</string>
+        <string>org.tukaani.tar-xz-archive</string>
+        <string>net.kilho.zipmania.zst</string>
+        <string>net.kilho.zipmania.tzst</string>
+        <string>public.z-archive</string>
+        <string>net.kilho.zipmania.taz</string>
+        <string>net.kilho.zipmania.lzma</string>
+        <string>public.iso-image</string>
+        <string>com.apple.disk-image-udif</string>
+        <string>net.kilho.zipmania.udf</string>
+        <string>net.kilho.zipmania.wim</string>
+        <string>net.kilho.zipmania.swm</string>
+        <string>net.kilho.zipmania.esd</string>
+        <string>net.kilho.zipmania.squashfs</string>
+        <string>net.kilho.zipmania.msi</string>
+        <string>net.kilho.zipmania.msp</string>
+        <string>net.kilho.zipmania.msm</string>
+        <string>public.cpio-archive</string>
+        <string>net.kilho.zipmania.rpm</string>
+        <string>net.kilho.zipmania.deb</string>
+        <string>com.apple.xar-archive</string>
+        <string>com.apple.installer-package-archive</string>
+        <string>net.kilho.zipmania.chm</string>
+        <string>net.kilho.zipmania.nsis</string>
+        <string>net.kilho.zipmania.001</string>
+        <string>net.kilho.zipmania.cbr</string>
+        <string>net.kilho.zipmania.cb7</string>
+      </array>
+    </dict>
+  </array>
+  <!-- 시스템이 모르는 확장자 = 우리 유형(public.archive 따름), 시스템 유형이 있으면 시스템 것이 이김 -->
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.zipx</string>
+      <key>UTTypeDescription</key><string>ZIPX archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>zipx</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.r00</string>
+      <key>UTTypeDescription</key><string>R00 archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>r00</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.arj</string>
+      <key>UTTypeDescription</key><string>ARJ archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>arj</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.lzh</string>
+      <key>UTTypeDescription</key><string>LZH archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>lzh</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.lha</string>
+      <key>UTTypeDescription</key><string>LHA archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>lha</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.ova</string>
+      <key>UTTypeDescription</key><string>OVA archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ova</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.tpz</string>
+      <key>UTTypeDescription</key><string>TPZ archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>tpz</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.bzip2</string>
+      <key>UTTypeDescription</key><string>BZIP2 archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>bzip2</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.zst</string>
+      <key>UTTypeDescription</key><string>ZST archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>zst</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.tzst</string>
+      <key>UTTypeDescription</key><string>TZST archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>tzst</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.taz</string>
+      <key>UTTypeDescription</key><string>TAZ archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>taz</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.lzma</string>
+      <key>UTTypeDescription</key><string>LZMA archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>lzma</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.udf</string>
+      <key>UTTypeDescription</key><string>UDF archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>udf</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.wim</string>
+      <key>UTTypeDescription</key><string>WIM archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>wim</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.swm</string>
+      <key>UTTypeDescription</key><string>SWM archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>swm</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.esd</string>
+      <key>UTTypeDescription</key><string>ESD archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>esd</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.squashfs</string>
+      <key>UTTypeDescription</key><string>SQUASHFS archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>squashfs</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.msi</string>
+      <key>UTTypeDescription</key><string>MSI archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>msi</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.msp</string>
+      <key>UTTypeDescription</key><string>MSP archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>msp</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.msm</string>
+      <key>UTTypeDescription</key><string>MSM archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>msm</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.rpm</string>
+      <key>UTTypeDescription</key><string>RPM archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>rpm</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.deb</string>
+      <key>UTTypeDescription</key><string>DEB archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>deb</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.chm</string>
+      <key>UTTypeDescription</key><string>CHM archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>chm</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.nsis</string>
+      <key>UTTypeDescription</key><string>NSIS archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>nsis</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.001</string>
+      <key>UTTypeDescription</key><string>001 archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>001</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.cbz</string>
+      <key>UTTypeDescription</key><string>CBZ archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>cbz</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.cbr</string>
+      <key>UTTypeDescription</key><string>CBR archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>cbr</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.cb7</string>
+      <key>UTTypeDescription</key><string>CB7 archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>cb7</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.egg</string>
+      <key>UTTypeDescription</key><string>EGG archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>egg</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>net.kilho.zipmania.alz</string>
+      <key>UTTypeDescription</key><string>ALZ archive</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>alz</string></array></dict>
+    </dict>
+  </array>
+  <!-- Finder 서비스(빠른 동작), NSMessage = AppDelegate 메서드, 메뉴 이름 영어 = MAC_SERVICE_KEYS 의 en, 번역 = ServicesMenu.strings -->
+  <!-- 압축 = 폴더, 일반 문서, 앱, 실행 파일(압축 파일 public.archive 제외, 제외 조건이 없어 포함 목록으로) (D3.22) -->
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Compress with ZipMania</string></dict>
+      <key>NSMessage</key><string>compress</string>
+      <key>NSPortName</key><string>ZipMania</string>
+      <key>NSRequiredContext</key><dict/>
+      <key>NSSendFileTypes</key><array><string>public.folder</string><string>public.content</string><string>com.apple.application</string><string>public.executable</string></array>
+    </dict>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Extract with ZipMania</string></dict>
+      <key>NSMessage</key><string>extract</string>
+      <key>NSPortName</key><string>ZipMania</string>
+      <key>NSRequiredContext</key><dict/>
+      <key>NSSendFileTypes</key><array><string>public.archive</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

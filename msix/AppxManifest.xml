@@ -7,6 +7,7 @@
   Clsid = ZipManiaShell.cpp 의 CLSID_ZipManiaCommand 와 동일
   Win32 앱 선언 = uap10:TrustLevel, uap10:RuntimeBehavior, unvirtualizedResources 셋이 한 벌, EntryPoint 방식 금지
   매니페스트 수정 = Identity 의 Version 상향 필수, 같은 버전은 기존 등록 미갱신
+  Verb Id 0000 접두 = 이름순 앞쪽, 레거시 메뉴에서 패키지 항목 누락 회피 (D3.7)
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -22,7 +23,7 @@
   <Identity
     Name="Kilhonet.ZipMania"
     Publisher="CN=Kilho Oh, O=Kilho Oh, L=Seoul, S=Seoul, C=KR"
-    Version="1.0.1.0"
+    Version="1.0.2.0"
     ProcessorArchitecture="neutral" />
 
   <Properties>
@@ -59,13 +60,13 @@
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
             <desktop4:ItemType Type="*">
-              <desktop4:Verb Id="ZipMania" Clsid="F58510CC-5B40-48D9-A9FE-120FD5F23DAE" />
+              <desktop4:Verb Id="0000ZipMania" Clsid="F58510CC-5B40-48D9-A9FE-120FD5F23DAE" />
             </desktop4:ItemType>
             <desktop5:ItemType Type="Directory">
-              <desktop5:Verb Id="ZipMania" Clsid="F58510CC-5B40-48D9-A9FE-120FD5F23DAE" />
+              <desktop5:Verb Id="0000ZipMania" Clsid="F58510CC-5B40-48D9-A9FE-120FD5F23DAE" />
             </desktop5:ItemType>
             <desktop10:ItemType Type="Drive">
-              <desktop10:Verb Id="ZipMania" Clsid="F58510CC-5B40-48D9-A9FE-120FD5F23DAE" />
+              <desktop10:Verb Id="0000ZipMania" Clsid="F58510CC-5B40-48D9-A9FE-120FD5F23DAE" />
             </desktop10:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

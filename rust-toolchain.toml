@@ -1,4 +1,4 @@
-# Windows 표준(Tauri 공식 권장) MSVC 툴체인을 사용한다.
-# 링커: VS Build Tools 2022 (VC++ 워크로드) — (D)
+# Windows 는 MSVC 툴체인(rustup 기본 호스트), 링커: VS Build Tools 2022 (VC++ 워크로드) — (D)
+# 채널에 호스트 트리플을 박지 않는다 — 박으면 macOS 에서 윈도우 툴체인을 받으려 든다(D3.22)
 [toolchain]
-channel = "stable-x86_64-pc-windows-msvc"
+channel = "stable"

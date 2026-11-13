@@ -23,7 +23,7 @@ Fast ZIP processing, built-in preview, and Explorer right-click integration.
 * Windows security scanning (AMSI)
 * Explorer right-click menu and file associations
 * Dark/light theme
-* **9 languages**
+* **22 languages**
 
 ## Fast ZIP Processing
 

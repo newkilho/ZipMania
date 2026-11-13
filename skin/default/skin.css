@@ -90,8 +90,8 @@
     --text-muted: #999999;
     --btn-bg: #333333;
     --accent: #3b82f6;
-    --window-border-active: #4a4a4a;
-    --window-border-inactive: #4a4a4a;
+    --window-border-active: #3a3a3a;
+    --window-border-inactive: #3a3a3a;
     --icon-archive: #5b9bf8;
     --scroll-thumb: #4a4a4a;
     --scroll-thumb-hover: #6a6a6a;
@@ -113,7 +113,7 @@
     --toolbar-padding: 6px 10px;
     --toolbar-btn-text: var(--text);
     --toolbar-btn-shadow: none;
-    --toolbar-btn-icon: var(--accent);
+    --toolbar-btn-icon: #c8c8c8;
     --toolbar-btn-icon-filter: none;
     --toolbar-btn-hover-bg: var(--btn-bg);
     --toolbar-btn-hover-border: var(--border);
@@ -136,8 +136,8 @@
   --text-muted: #999999;
   --btn-bg: #333333;
   --accent: #3b82f6;
-  --window-border-active: #4a4a4a;
-  --window-border-inactive: #4a4a4a;
+  --window-border-active: #3a3a3a;
+  --window-border-inactive: #3a3a3a;
   --icon-archive: #5b9bf8;
   --scroll-thumb: #4a4a4a;
   --scroll-thumb-hover: #6a6a6a;
@@ -159,7 +159,7 @@
   --toolbar-padding: 6px 10px;
   --toolbar-btn-text: var(--text);
   --toolbar-btn-shadow: none;
-  --toolbar-btn-icon: var(--accent);
+  --toolbar-btn-icon: #c8c8c8;
   --toolbar-btn-icon-filter: none;
   --toolbar-btn-hover-bg: var(--btn-bg);
   --toolbar-btn-hover-border: var(--border);

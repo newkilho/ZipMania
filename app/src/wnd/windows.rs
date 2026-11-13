@@ -1,5 +1,6 @@
-//! 창 하나 = Win32 HWND + KilhoUI View, 모든 창이 메인 스레드 하나의 메시지 루프 위 (D3.19)
-//! 생성 순서: 숨긴 창 → 다크 캡션 → View 부착 → 화면 wire → show
+//! Windows 갈래, 창 하나 = Win32 HWND + KilhoUI View, 모든 창이 메인 스레드 하나의 메시지 루프 위 (D3.19)
+//! 생성 순서: 숨긴 창 → 캡션(klib-caption) → View 부착 → 화면 wire → show
+//! 클라이언트 = 캡션(위, cap.height()) + 뷰(그 아래), Spec·sized·min_size 의 크기는 뷰 크기
 //! 창은 Rc 로 공유, wndproc 는 GWLP_USERDATA 의 Rc 포인터로 자기 창을 찾는다, &mut 배포 금지(재진입)
 //! 종료 = 보이는 창이 하나도 남지 않을 때(숨긴 메인 창은 세지 않는다)
 
@@ -9,8 +10,9 @@ use std::rc::Rc;
 
 use kilhoui::View;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
+pub use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+pub use windows::Win32::UI::WindowsAndMessaging::WM_APP;
+use windows::Win32::Foundation::{LRESULT, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, ScreenToClient, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
 };
@@ -18,80 +20,37 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::UI::HiDpi::{
-    AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi, SetProcessDpiAwarenessContext,
+    GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi, SetProcessDpiAwarenessContext,
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+use super::{Handler, MenuItem, NoHandler, Spec};
 use crate::settings::Settings;
-
-/// 창 생성 인자, 크기는 CSS px(클라이언트 영역)
-pub struct Spec<'a> {
-    pub class: &'static str,
-    pub title: &'a str,
-    pub width: i32,
-    pub height: i32,
-    pub min_width: i32,
-    pub min_height: i32,
-    pub resizable: bool,
-    pub dialog: bool,
-    pub owner: Option<HWND>,
-}
-
-/// 창별 사용자 처리, 기본은 아무것도 안 함, 상태는 구현체가 RefCell 로
-pub trait Handler {
-    /// 창 활성/비활성
-    fn activate(&self, _win: &Window, _active: bool) {}
-    /// 창이 닫히기 직전(WM_CLOSE), false 면 닫지 않음
-    fn close(&self, _win: &Window) -> bool {
-        true
-    }
-    /// WM_APP 이상의 사용자 메시지
-    fn user(&self, _win: &Window, _msg: u32, _wp: WPARAM, _lp: LPARAM) {}
-    /// SetTimer 의 WM_TIMER, id = 타이머 번호
-    fn timer(&self, _win: &Window, _id: usize) {}
-    /// 창 파괴 직후
-    fn destroyed(&self, _win: &Window) {}
-    /// 어느 창이든 설정을 저장했을 때(자기 자신 포함)
-    fn settings_changed(&self, _win: &Window, _s: &Settings) {}
-    /// 탐색기에서 떨어뜨린 파일들(accept_files 를 켠 창만)
-    fn files_dropped(&self, _win: &Window, _paths: Vec<String>) {}
-    /// 크기 변경(WM_SIZE), w/h = 클라이언트 CSS px, maximized = 최대화 상태, 최소화는 오지 않음
-    fn sized(&self, _win: &Window, _w: i32, _h: i32, _maximized: bool) {}
-}
-
-/// 팝업 메뉴 항목, id 0 = 구분선
-pub struct MenuItem<'a> {
-    pub id: u32,
-    pub label: &'a str,
-    pub enabled: bool,
-}
-
-impl<'a> MenuItem<'a> {
-    pub fn new(id: u32, label: &'a str, enabled: bool) -> Self {
-        Self { id, label, enabled }
-    }
-    pub fn sep() -> Self {
-        Self { id: 0, label: "", enabled: false }
-    }
-}
-
-struct NoHandler;
-impl Handler for NoHandler {}
 
 /// 창 하나
 pub struct Window {
     pub hwnd: HWND,
     pub view: View,
     pub min_size: Cell<(i32, i32)>,
+    css: Cell<(i32, i32)>,
     pub owner: Option<HWND>,
+    caption: klib_caption::Caption,
+    cap_opts: klib_caption::Options,
     handler: Box<dyn Handler>,
 }
 
 thread_local! {
+    static RTL: Cell<bool> = const { Cell::new(false) };
     static WINDOWS: RefCell<HashMap<isize, Rc<Window>>> = RefCell::new(HashMap::new());
     static CLASSES: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 글 방향(앱 전체) = 캡션 거울 + 팝업 메뉴 거울
+pub fn set_rtl(rtl: bool) {
+    RTL.with(|r| r.set(rtl));
+    klib_caption::set_rtl(rtl);
 }
 
 /// 프로세스 DPI 인식(Per-Monitor V2) + UI 스레드 STA(파일 대화상자, 셸 드래그), 창을 만들기 전에 한 번
@@ -150,6 +109,14 @@ pub fn create(spec: &Spec, handler: Option<Box<dyn Handler>>) -> Rc<Window> {
         }
     }
     let ex = if spec.dialog { WS_EX_DLGMODALFRAME } else { WINDOW_EX_STYLE(0) };
+    let cap_opts = klib_caption::Options {
+        resizable: spec.resizable,
+        dialog: spec.dialog,
+        minimize: !spec.dialog,
+        maximize: !spec.dialog && spec.resizable,
+        show_icon: !spec.dialog,
+        ..Default::default()
+    };
     let hwnd = unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
         let cls = wide(spec.class);
@@ -170,19 +137,13 @@ pub fn create(spec: &Spec, handler: Option<Box<dyn Handler>>) -> Rc<Window> {
         )
         .expect("창 생성 실패")
     };
+    // 캡션 = OS 캡션 대신 앱이 그림, DWM 다크도 여기서(한 곳)
+    let caption = klib_caption::Caption::attach(hwnd.0 as isize, cap_opts);
 
-    // 클라이언트 영역 = CSS px × DPI 배율, 소유 창 또는 모니터 작업 영역 가운데
+    // 뷰 영역 = CSS px × DPI 배율, 소유 창 또는 모니터 작업 영역 가운데
     unsafe {
         let dpi = GetDpiForWindow(hwnd);
-        let scale = dpi as f32 / 96.0;
-        let mut rc = RECT {
-            left: 0,
-            top: 0,
-            right: (spec.width as f32 * scale) as i32,
-            bottom: (spec.height as f32 * scale) as i32,
-        };
-        let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
-        let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
+        let (w, h) = outer_size(spec.width, spec.height, style, ex, dpi, &cap_opts);
         let area = match spec.owner {
             Some(owner) if IsWindowVisible(owner).as_bool() => {
                 let mut r = RECT::default();
@@ -199,7 +160,6 @@ pub fn create(spec: &Spec, handler: Option<Box<dyn Handler>>) -> Rc<Window> {
         let y = area.top + (area.bottom - area.top - h) / 2;
         let (x, y) = cascade(x, y, w, h, dpi);
         let _ = SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-        apply_dark_caption(hwnd);
         if let Some(owner) = spec.owner {
             let _ = EnableWindow(owner, false);
         }
@@ -210,7 +170,10 @@ pub fn create(spec: &Spec, handler: Option<Box<dyn Handler>>) -> Rc<Window> {
         hwnd,
         view,
         min_size: Cell::new((spec.min_width, spec.min_height)),
+        css: Cell::new((spec.width, spec.height)),
         owner: spec.owner,
+        caption,
+        cap_opts,
         handler: handler.unwrap_or(Box::new(NoHandler)),
     });
     // USERDATA 가 참조 하나를 쥔다, WM_NCDESTROY 에서 돌려준다
@@ -253,28 +216,63 @@ unsafe fn cascade(mut x: i32, mut y: i32, w: i32, h: i32, dpi: u32) -> (i32, i32
     (x, y)
 }
 
-/// 제목 표시줄은 콘텐츠 테마와 무관하게 항상 다크 (G)
-unsafe fn apply_dark_caption(hwnd: HWND) {
-    let dark: i32 = 1;
-    let _ = DwmSetWindowAttribute(
-        hwnd,
-        DWMWA_USE_IMMERSIVE_DARK_MODE,
-        &dark as *const i32 as *const core::ffi::c_void,
-        std::mem::size_of::<i32>() as u32,
-    );
+/// 뷰 크기(CSS px) → 창 바깥 크기(디바이스 px), 프레임 + 우리 캡션
+fn outer_size(w: i32, h: i32, style: WINDOW_STYLE, ex: WINDOW_EX_STYLE, dpi: u32, opts: &klib_caption::Options) -> (i32, i32) {
+    let scale = dpi as f32 / 96.0;
+    klib_caption::outer_size((w as f32 * scale) as i32, (h as f32 * scale) as i32, style.0, ex.0, dpi, opts)
 }
 
 impl Window {
-    /// View 를 창에 붙이고 클라이언트 크기로 맞춘 뒤 표시, wire 가 끝난 뒤에 부른다
+    /// View 를 창에 붙이고 캡션 아래 영역으로 맞춘 뒤 표시, wire 가 끝난 뒤에 부른다
     pub fn show(&self) {
         unsafe {
             let _ = self.view.attach(self.hwnd.0 as *mut core::ffi::c_void);
             let mut rc = RECT::default();
             let _ = GetClientRect(self.hwnd, &mut rc);
-            self.view.set_bounds(0, 0, rc.right, rc.bottom);
+            self.place_view(rc.right, rc.bottom);
             let _ = ShowWindow(self.hwnd, SW_SHOW);
             let _ = SetForegroundWindow(self.hwnd);
         }
+    }
+
+    /// 창 크기 = 기억한 뷰 CSS 크기 × 지금 DPI, 자리는 그대로, 최대화/최소화 제외
+    /// DPI 변경, 해상도 변경, 숨긴 창 보이기 때 (D3.26)
+    fn fit(&self) {
+        unsafe {
+            if IsZoomed(self.hwnd).as_bool() || IsIconic(self.hwnd).as_bool() {
+                return;
+            }
+            let (w, h) = self.css.get();
+            let dpi = GetDpiForWindow(self.hwnd);
+            let style = WINDOW_STYLE(GetWindowLongPtrW(self.hwnd, GWL_STYLE) as u32);
+            let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE) as u32);
+            let (ow, oh) = outer_size(w, h, style, ex, dpi, &self.cap_opts);
+            let mut wr = RECT::default();
+            let _ = GetWindowRect(self.hwnd, &mut wr);
+            if wr.right - wr.left != ow || wr.bottom - wr.top != oh {
+                let _ = SetWindowPos(self.hwnd, None, 0, 0, ow, oh, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+    }
+
+    /// 사용자가 끌어 바꾼 크기 → 뷰 CSS 크기로 기억
+    fn remember_css(&self) {
+        unsafe {
+            if IsZoomed(self.hwnd).as_bool() || IsIconic(self.hwnd).as_bool() {
+                return;
+            }
+            let mut rc = RECT::default();
+            let _ = GetClientRect(self.hwnd, &mut rc);
+            let s = GetDpiForWindow(self.hwnd) as f32 / 96.0;
+            let cy = (rc.bottom - self.caption.height()).max(0);
+            self.css.set(((rc.right as f32 / s).round() as i32, (cy as f32 / s).round() as i32));
+        }
+    }
+
+    /// 뷰 = 클라이언트(cx×cy, 디바이스 px)에서 캡션 아래, 캡션 높이는 DPI 따라 매번 읽음
+    fn place_view(&self, cx: i32, cy: i32) {
+        let ch = self.caption.height();
+        self.view.set_bounds(0, ch, cx, (cy - ch).max(0));
     }
 
     pub fn set_title(&self, title: &str) {
@@ -297,6 +295,7 @@ impl Window {
                 let _ = ShowWindow(self.hwnd, SW_RESTORE);
             }
             if !IsWindowVisible(self.hwnd).as_bool() {
+                self.fit();
                 self.show();
             }
             let _ = SetForegroundWindow(self.hwnd);
@@ -321,7 +320,7 @@ impl Window {
     /// 뷰 좌표(CSS px) → 화면 좌표(디바이스 px)
     pub fn client_to_screen(&self, x: f32, y: f32) -> (i32, i32) {
         let s = self.scale();
-        let mut pt = POINT { x: (x * s) as i32, y: (y * s) as i32 };
+        let mut pt = POINT { x: (x * s) as i32, y: (y * s) as i32 + self.caption.height() };
         unsafe {
             let _ = ClientToScreen(self.hwnd, &mut pt);
         }
@@ -342,9 +341,10 @@ impl Window {
                 }
             }
             let _ = SetForegroundWindow(self.hwnd);
+            let side = if RTL.with(|r| r.get()) { TPM_LAYOUTRTL | TPM_RIGHTALIGN } else { TPM_LEFTALIGN };
             let picked = TrackPopupMenuEx(
                 menu,
-                (TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON).0,
+                (TPM_RETURNCMD | side | TPM_TOPALIGN | TPM_RIGHTBUTTON).0,
                 x,
                 y,
                 self.hwnd,
@@ -358,16 +358,14 @@ impl Window {
 
     /// 클라이언트 크기 변경(CSS px) + 최소 크기 갱신 + 그 모니터 가운데, 폼↔진행 전환용
     pub fn resize_to(&self, w: i32, h: i32) {
+        self.css.set((w, h));
         let (mw, mh) = self.min_size.get();
         self.min_size.set((mw.min(w), mh.min(h)));
         unsafe {
             let dpi = GetDpiForWindow(self.hwnd);
-            let scale = dpi as f32 / 96.0;
             let style = WINDOW_STYLE(GetWindowLongPtrW(self.hwnd, GWL_STYLE) as u32);
             let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE) as u32);
-            let mut rc = RECT { left: 0, top: 0, right: (w as f32 * scale) as i32, bottom: (h as f32 * scale) as i32 };
-            let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
-            let (ww, wh) = (rc.right - rc.left, rc.bottom - rc.top);
+            let (ww, wh) = outer_size(w, h, style, ex, dpi, &self.cap_opts);
             let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
             let _ = GetMonitorInfoW(MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
             let wa = mi.rcWork;
@@ -407,6 +405,27 @@ impl Window {
             let _ = GetWindowRect(self.hwnd, &mut rc);
         }
         rc
+    }
+}
+
+/// 창 타이머(ms 간격), Handler::timer 로 온다, 같은 id 는 다시 걸면 교체
+pub fn set_timer(hwnd: HWND, id: usize, ms: u32) {
+    unsafe {
+        let _ = SetTimer(Some(hwnd), id, ms, None);
+    }
+}
+
+/// 창 타이머 떼기
+pub fn kill_timer(hwnd: HWND, id: usize) {
+    unsafe {
+        let _ = KillTimer(Some(hwnd), id);
+    }
+}
+
+/// 사용자 메시지(WM_APP 이상)를 창 앞으로, 어느 스레드에서든, Handler::user 로 온다
+pub fn post_message(hwnd: isize, msg: u32) {
+    unsafe {
+        let _ = PostMessageW(Some(HWND(hwnd as *mut _)), msg, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -467,7 +486,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_SIZE => {
             if let Some(w) = window_of(hwnd) {
                 let (cx, cy) = ((lp.0 & 0xFFFF) as i32, ((lp.0 >> 16) & 0xFFFF) as i32);
-                w.view.set_bounds(0, 0, cx, cy);
+                w.place_view(cx, cy);
+                let cy = (cy - w.caption.height()).max(0);
                 // 최소화(SIZE_MINIMIZED)는 사용자 크기가 아니다
                 if wp.0 as u32 != SIZE_MINIMIZED {
                     let s = GetDpiForWindow(hwnd) as f32 / 96.0;
@@ -482,19 +502,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 let (mw, mh) = w.min_size.get();
                 if mw > 0 || mh > 0 {
                     let dpi = GetDpiForWindow(hwnd);
-                    let scale = dpi as f32 / 96.0;
                     let style = WINDOW_STYLE(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32);
                     let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32);
-                    let mut rc = RECT {
-                        left: 0,
-                        top: 0,
-                        right: (mw as f32 * scale) as i32,
-                        bottom: (mh as f32 * scale) as i32,
-                    };
-                    let _ = AdjustWindowRectExForDpi(&mut rc, style, false, ex, dpi);
+                    let (ow, oh) = outer_size(mw, mh, style, ex, dpi, &w.cap_opts);
                     let mmi = &mut *(lp.0 as *mut MINMAXINFO);
-                    mmi.ptMinTrackSize.x = rc.right - rc.left;
-                    mmi.ptMinTrackSize.y = rc.bottom - rc.top;
+                    mmi.ptMinTrackSize.x = ow;
+                    mmi.ptMinTrackSize.y = oh;
                 }
             }
             LRESULT(0)
@@ -517,6 +530,22 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 rc.bottom - rc.top,
                 SWP_NOZORDER | SWP_NOACTIVATE,
             );
+            // 제안 사각형은 자리만, 크기는 기억한 CSS 크기에서 다시 (D3.26)
+            if let Some(w) = window_of(hwnd) {
+                w.fit();
+            }
+            LRESULT(0)
+        }
+        WM_DISPLAYCHANGE => {
+            if let Some(w) = window_of(hwnd) {
+                w.fit();
+            }
+            LRESULT(0)
+        }
+        WM_EXITSIZEMOVE => {
+            if let Some(w) = window_of(hwnd) {
+                w.remember_css();
+            }
             LRESULT(0)
         }
         WM_TIMER => {

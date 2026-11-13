@@ -78,10 +78,28 @@ pub fn stylesheet(screen: &Screen, dark: bool) -> String {
 
 /// 테마 적용, DOM 유지(load_css 는 입력값을 남긴다), data-theme 은 CSS 의 테마 한정 규칙용
 pub fn apply_theme(view: &View, screen: &Screen, dark: bool) {
+    klib_caption::set_theme(dark);
     let _ = view.load_css(&stylesheet(screen, dark));
     let doc = view.document();
     doc.set_media(dark, false);
     let _ = doc.root().set_attribute("data-theme", if dark { "dark" } else { "light" });
+}
+
+/// 오른쪽→왼쪽 언어
+pub fn is_rtl(lang: &str) -> bool {
+    matches!(lang, "ar" | "he" | "fa" | "ur")
+}
+
+/// 글 방향 = 문서 루트 dir + 캡션/팝업 메뉴(앱 전체), load_html 직후
+pub fn apply_dir(view: &View, lang: &str) {
+    let rtl = is_rtl(lang);
+    let _ = view.document().root().set_attribute("dir", if rtl { "rtl" } else { "ltr" });
+    crate::wnd::set_rtl(rtl);
+}
+
+/// 이 문서가 오른쪽→왼쪽인가(apply_dir 가 단 루트 dir), 마우스 좌표 계산용
+pub fn doc_rtl(doc: &kilhoui::Document<'_>) -> bool {
+    doc.root().attribute("dir").as_deref() == Some("rtl")
 }
 
 /// 화면 HTML 조립: 화면의 <!--@slot 이름--> … <!--@endslot--> 을 떼어 조각의 <!--@slot:이름--> 에 넣고
@@ -127,12 +145,6 @@ pub fn register_images(view: &View) {
         ("tb-scan.svg", include_bytes!("../ui/icons/tb-scan.svg")),
         ("tb-flat.svg", include_bytes!("../ui/icons/tb-flat.svg")),
         ("tb-settings.svg", include_bytes!("../ui/icons/tb-settings.svg")),
-        ("tb-extract-ink.svg", include_bytes!("../ui/icons/tb-extract-ink.svg")),
-        ("tb-new-ink.svg", include_bytes!("../ui/icons/tb-new-ink.svg")),
-        ("tb-add-ink.svg", include_bytes!("../ui/icons/tb-add-ink.svg")),
-        ("tb-remove-ink.svg", include_bytes!("../ui/icons/tb-remove-ink.svg")),
-        ("tb-test-ink.svg", include_bytes!("../ui/icons/tb-test-ink.svg")),
-        ("tb-scan-ink.svg", include_bytes!("../ui/icons/tb-scan-ink.svg")),
         ("empty-archive.svg", include_bytes!("../ui/icons/empty-archive.svg")),
         ("toolbar-wave.svg", include_bytes!("../ui/icons/toolbar-wave.svg")),
     ];

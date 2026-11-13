@@ -1,5 +1,5 @@
 //! ZIP 백엔드 검증, 교차 대조가 핵심 — 7z.dll 산출물을 우리가, 우리 산출물을 7z.dll 이 같게 읽는지
-//! 목록, 바이트로 양방향 대조(#[cfg(windows)]), 나머지(경로 안전, 손실 방지, CP949, 취소)는 플랫폼 무관
+//! 목록, 바이트로 양방향 대조(Windows, macOS), 나머지(경로 안전, 손실 방지, CP949, 취소)는 플랫폼 무관
 
 use std::collections::HashMap;
 use std::fs;
@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use crate::backend::{ArchiveBackend, CreateOptions, CreateResult, ExtractOptions, ExtractResult, Progress};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use crate::backend::EditOptions;
 use crate::formats::{CompressFormat, OverwriteMode};
 
@@ -77,7 +77,7 @@ fn extract_opts(archive: &str, dest: &str, pw: Option<&str>) -> ExtractOptions {
 }
 
 /// 폴더 트리를 상대경로 -> 내용 으로 읽어들인다(두 해제 결과 비교용)
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
     fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
         let Ok(rd) = fs::read_dir(dir) else { return };
@@ -228,9 +228,9 @@ fn 큰_파일도_암호가_걸리면_순차로_간다() {
     assert!(fs::read(td.join("yes/big.bin")).unwrap() == body, "왕복 바이트 불일치");
 }
 
-// ─────────────────── 7z.dll 과의 교차 대조(Windows) ───────────────────
+// ─────────────────── 7z 엔진과의 교차 대조(Windows, macOS) ───────────────────
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod cross {
     use super::*;
     use crate::backend::sevenzip::SevenZip;
@@ -242,7 +242,7 @@ mod cross {
                 .join("..")
                 .join("app")
                 .join("binaries")
-                .join("7z.dll"),
+                .join(crate::backend::sevenzip::ffi::LIB_FILE),
         )
     }
 
@@ -252,7 +252,7 @@ mod cross {
             .join("..")
             .join("app")
             .join("binaries")
-            .join("7z.exe")
+            .join(crate::backend::sevenzip::ffi::EXE_FILE)
     }
 
     /// 청크 병렬로 만든 zip 을 7z.dll 이 같게 푼다, 청크 하나만 잘려도 여기서 깨진다
@@ -557,7 +557,7 @@ mod cross {
                 .join("..")
                 .join("app")
                 .join("binaries")
-                .join("7z.dll"),
+                .join(crate::backend::sevenzip::ffi::LIB_FILE),
         );
         let v = router.engine_version().expect("엔진 버전을 못 읽었다");
         assert!(v.contains("7-Zip"), "상태줄에 엉뚱한 엔진이 뜬다: {v}");
@@ -595,13 +595,98 @@ mod cross {
                 .join("..")
                 .join("app")
                 .join("binaries")
-                .join("7z.dll"),
+                .join(crate::backend::sevenzip::ffi::LIB_FILE),
         );
         let b = router.for_format("zip");
         assert_eq!(b.id(), "unzip");
         let r = b.create(&create_opts(&out, &inputs, 5, None), &mut |_| {}, no_cancel());
         assert_eq!(status_of(&r), "ok");
         assert!(sz().list(&out, None).is_ok());
+    }
+
+    /// 7z.dll 로 넘어가는 zip 도 사용자가 고른 인코딩으로 읽는다(cp 속성), 맥 7z.so = 코드 페이지 변환 없음 (D3.25)
+    #[cfg(windows)]
+    #[test]
+    fn 폴백_zip_도_고른_인코딩을_따른다() {
+        use crate::names::{set_override, NameEnc};
+        let td = TempDir::new("cp_prop");
+        let path = td.join("sjis.zip");
+        let name = encoding_rs::SHIFT_JIS.encode("日本語のファイル名.txt").0.into_owned();
+        fs::write(&path, store_zip(&name, b"hello", 0)).unwrap();
+        let arc = path.to_string_lossy().to_string();
+        set_override(&arc, Some(NameEnc::ShiftJis));
+        let list = sz().list(&arc, None).unwrap();
+        set_override(&arc, None);
+        assert_eq!(list[0].path, "日本語のファイル名.txt");
+    }
+
+    /// 해제 산출물 = 원본 수정 시각, 해제 시각 아님 (D3.24)
+    /// 7z.exe 가 담은 zip(NTFS 시각), 7z, 우리 zip(DOS 시각) 각각 전체 해제, 단일 항목 추출, 폴더
+    #[test]
+    fn 해제한_파일은_원본_수정시각을_갖는다() {
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        let td = TempDir::new("keep_mtime");
+        // 2021-06-15 일부 시각, DOS 2초 단위에 맞춤
+        let t_file = UNIX_EPOCH + Duration::from_secs(1_623_758_400);
+        let t_dir = UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+        write(&td.join("src/sub/a.txt"), b"alpha");
+        let set = |p: &Path, t: SystemTime| {
+            let f = if p.is_dir() {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::OpenOptionsExt;
+                    fs::OpenOptions::new().access_mode(0x100).custom_flags(0x0200_0000).open(p).unwrap()
+                }
+                #[cfg(not(windows))]
+                {
+                    fs::File::open(p).unwrap()
+                }
+            } else {
+                fs::OpenOptions::new().write(true).open(p).unwrap()
+            };
+            f.set_modified(t).unwrap();
+        };
+        set(&td.join("src/sub/a.txt"), t_file);
+        set(&td.join("src/sub"), t_dir);
+        fn mtime(p: PathBuf) -> SystemTime {
+            fs::metadata(&p).unwrap().modified().unwrap()
+        }
+        let near = |a: SystemTime, b: SystemTime| {
+            let d = a.duration_since(b).or_else(|_| b.duration_since(a)).unwrap();
+            d <= Duration::from_secs(2)
+        };
+
+        for (ty, name) in [("zip", "by7z.zip"), ("7z", "by7z.7z")] {
+            let arc = td.join(name);
+            let o = std::process::Command::new(exe())
+                .current_dir(td.join("src"))
+                .args(["a", &format!("-t{ty}"), "-y"])
+                .arg(&arc)
+                .arg("sub")
+                .output()
+                .expect("7z.exe 실행 실패");
+            assert!(o.status.success(), "{ty} 픽스처 생성 실패");
+            let arc = arc.to_string_lossy().to_string();
+            let backend: Box<dyn ArchiveBackend> = if ty == "zip" { Box::new(Unzip::new()) } else { Box::new(sz()) };
+
+            let dest = td.s(&format!("ex_{ty}"));
+            let r = backend.extract(&extract_opts(&arc, &dest, None), &mut |_| {}, no_cancel());
+            assert_eq!(ex_status(&r), "ok");
+            assert_eq!(mtime(td.join(&format!("ex_{ty}/sub/a.txt"))), t_file, "{ty} 파일 시각");
+            assert_eq!(mtime(td.join(&format!("ex_{ty}/sub"))), t_dir, "{ty} 폴더 시각");
+
+            let one = td.join(&format!("one_{ty}.txt"));
+            backend.extract_entry_to_file(&arc, "sub/a.txt", &one, None).unwrap();
+            assert_eq!(mtime(one), t_file, "{ty} 단일 항목 시각");
+        }
+
+        // 우리 zip = DOS 시각(로컬, 2초 단위)
+        let out = td.s("mine.zip");
+        let r = Unzip::new().create(&create_opts(&out, &[td.s("src/sub")], 5, None), &mut |_| {}, no_cancel());
+        assert_eq!(status_of(&r), "ok");
+        let r = Unzip::new().extract(&extract_opts(&out, &td.s("ex_mine"), None), &mut |_| {}, no_cancel());
+        assert_eq!(ex_status(&r), "ok");
+        assert!(near(mtime(td.join("ex_mine/sub/a.txt")), t_file), "DOS 시각 왕복");
     }
 }
 
@@ -620,6 +705,32 @@ fn cp949_파일이름을_바르게_읽는다() {
     let list = Unzip::new().list(&path.to_string_lossy(), None).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].path, "한글문서.txt");
+}
+
+/// 일본 Windows zip(Shift_JIS 이름) = 자동 판별, 사용자가 고른 인코딩 = 그대로 (D3.25)
+#[test]
+fn 일본어_이름을_판별하고_직접_고르면_따른다() {
+    use crate::names::{set_override, NameEnc};
+    let td = TempDir::new("sjis");
+    let path = td.join("sjis.zip");
+    let name = encoding_rs::SHIFT_JIS.encode("日本語のファイル名.txt").0.into_owned();
+    fs::write(&path, store_zip(&name, b"hello", 0)).unwrap();
+    let arc = path.to_string_lossy().to_string();
+
+    let list = Unzip::new().list(&arc, None).unwrap();
+    assert_eq!(list[0].path, "日本語のファイル名.txt");
+    assert_eq!(super::name_encoding(&arc), Some(NameEnc::ShiftJis));
+
+    // 해제 산출물 이름도 같은 인코딩
+    let r = Unzip::new().extract(&extract_opts(&arc, &td.s("ex"), None), &mut |_| {}, no_cancel());
+    assert_eq!(ex_status(&r), "ok");
+    assert!(td.join("ex/日本語のファイル名.txt").exists());
+
+    set_override(&arc, Some(NameEnc::Cp437));
+    let list = Unzip::new().list(&arc, None).unwrap();
+    assert_eq!(list[0].path, NameEnc::Cp437.decode(&name));
+    assert_eq!(super::name_encoding(&arc), Some(NameEnc::Cp437));
+    set_override(&arc, None);
 }
 
 /// UTF-8 플래그가 있으면 그대로 읽는다(CP949 로 잘못 되돌리지 않는다)

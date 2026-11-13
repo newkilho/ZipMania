@@ -130,6 +130,24 @@ begin
   Result := SaveStringToFile(FileName, '', True);
 end;
 
+// Ask running ZipMania processes to close (Exe + Switch waits up to 10s), then force-kill leftovers
+// until the installed exe is writable (0.25s x 20)
+procedure StopApp(const Exe, Switch: String);
+var
+  ErrorCode, Loop: Integer;
+  Target: String;
+begin
+  if FileExists(Exe) then
+    Exec(Exe, Switch, '', SW_HIDE, ewWaitUntilTerminated, ErrorCode);
+  Target := ExpandConstant('{app}\{#MyAppName}.exe');
+  for Loop := 0 to 19 do begin
+    if (not FileExists(Target)) or CanWriteFile(Target) then
+      exit;
+    TaskKill('{#MyAppName}.exe');
+    Sleep(250);
+  end;
+end;
+
 function ShellDllPath: String;
 begin
   Result := ExpandConstant('{app}{#MyShellSub}\') + SHELL_DLL;
@@ -201,7 +219,9 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
 
-  TaskKill('ZipMania.exe');
+  // New exe from {tmp}: the installed one may predate /close, /uninst would drop file associations
+  ExtractTemporaryFile('{#MyAppName}.exe');
+  StopApp(ExpandConstant('{tmp}\{#MyAppName}.exe'), '/close');
 
   if ShouldInstallShellDll then begin
     WizardForm.StatusLabel.Caption := ExpandConstant('{cm:RestartingExplorer}');
@@ -216,15 +236,11 @@ begin
 end;
 
 function InitializeUninstall: Boolean;
-var
-  ErrorCode: Integer;
 begin
   Result := True;
 
-  TaskKill('ZipMania.exe');
-
-  Exec(ExpandConstant('{app}\ZipMania.exe'), '/uninst', '',
-       SW_HIDE, ewWaitUntilTerminated, ErrorCode);
+  // /uninst closes running instances first, then removes registrations
+  StopApp(ExpandConstant('{app}\{#MyAppName}.exe'), '/uninst');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

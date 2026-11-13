@@ -7,8 +7,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex};
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
+use crate::wnd::WM_APP;
 use zipmania_archive::ZipManiaError;
 
 use crate::models::{JobDone, JobErrorEvent, JobProgress};
@@ -34,7 +33,7 @@ pub enum JobEvent {
     ScanReport { job_id: String, entries: Vec<zipmania_archive::ScanEntry> },
     Verified { archive: String, error: Option<Fault> },
     FolderScanned { path: String, count: usize, size: u64 },
-    Listed { archive: String, password: Option<String>, result: Result<Vec<zipmania_archive::ArchiveEntry>, Fault> },
+    Listed { archive: String, password: Option<String>, encoding: Option<String>, result: Result<Vec<zipmania_archive::ArchiveEntry>, Fault> },
     Preview { archive: String, inner: String, result: Result<Vec<u8>, Fault> },
     EntryReady { archive: String, inner: String, result: Result<Option<String>, Fault> },
 }
@@ -46,9 +45,7 @@ pub fn post(hwnd: isize, ev: JobEvent) {
     if let Ok(mut q) = QUEUE.lock() {
         q.push_back((hwnd, ev));
     }
-    unsafe {
-        let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_JOB, WPARAM(0), LPARAM(0));
-    }
+    crate::wnd::post_message(hwnd, WM_JOB);
 }
 
 /// 그 창 앞으로 온 이벤트 전부(순서대로), UI 스레드에서

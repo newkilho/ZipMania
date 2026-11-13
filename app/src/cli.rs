@@ -264,7 +264,15 @@ mod tests {
 
     #[test]
     fn 대상_폴더_계산() {
-        assert_eq!(new_folder_dest(r"D:\x\backup.tar.gz"), r"D:\x\backup.tar");
-        assert_eq!(current_folder_dest(r"D:\x\a.zip"), r"D:\x\x");
+        #[cfg(windows)]
+        {
+            assert_eq!(new_folder_dest(r"D:\x\backup.tar.gz"), r"D:\x\backup.tar");
+            assert_eq!(current_folder_dest(r"D:\x\a.zip"), r"D:\x\x");
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(new_folder_dest("/x/backup.tar.gz"), "/x/backup.tar");
+            assert_eq!(current_folder_dest("/x/a.zip"), "/x/x");
+        }
     }
 }

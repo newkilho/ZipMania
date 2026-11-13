@@ -395,3 +395,34 @@ fn 목록이_부풀린_크기는_쓰지_않는다() {
 
     let _ = std::fs::remove_dir_all(&dest);
 }
+
+/// 해제 산출물 = 원본 수정 시각 (D3.24), egg = FILETIME, alz = DOS 로컬 시각, 전체 해제와 단일 항목 추출
+#[test]
+fn 해제한_파일은_원본_수정시각을_갖는다() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let egg_t = UNIX_EPOCH + Duration::from_secs(1_474_295_646);
+    let alz_t = zipmania_archive::stamp::from_local(2016, 9, 19, 14, 34, 6).unwrap();
+    for (name, want) in [("test.egg", egg_t), ("test.alz", alz_t)] {
+        let dest = tempdir(&format!("mtime_{name}"));
+        let opts = ExtractOptions {
+            archive: fixture(name),
+            dest: dest.to_string_lossy().into_owned(),
+            keep_paths: true,
+            overwrite: OverwriteMode::Overwrite,
+            password: None,
+            selected: Vec::new(),
+            decisions: Default::default(),
+        };
+        match Unegg::new().extract(&opts, &mut |_p: Progress| {}, Arc::new(AtomicBool::new(false))) {
+            ExtractResult::Done { status, .. } => assert_eq!(status, "ok"),
+            _ => panic!("해제 실패"),
+        }
+        let got = std::fs::metadata(dest.join(ENTRY_NAME)).unwrap().modified().unwrap();
+        assert_eq!(got, want, "{name} 전체 해제 시각");
+
+        let one = dest.join("one.pdf");
+        Unegg::new().extract_entry_to_file(&fixture(name), ENTRY_NAME, &one, None).unwrap();
+        assert_eq!(std::fs::metadata(&one).unwrap().modified().unwrap(), want, "{name} 단일 항목 시각");
+        let _ = std::fs::remove_dir_all(&dest);
+    }
+}

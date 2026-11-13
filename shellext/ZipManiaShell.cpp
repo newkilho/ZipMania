@@ -45,8 +45,6 @@ static constexpr GUID CLSID_ZipManiaCommand = {
     0xF58510CC, 0x5B40, 0x48D9, {0xA9, 0xFE, 0x12, 0x0F, 0xD5, 0xF2, 0x3D, 0xAE}};
 
 static HMODULE g_module = nullptr;
-// 패키지 경로(CLSID_ZipManiaCommand)로 활성화된 적이 있음, 프로세스 수명, IContextMenu 숨김 근거 (D3.7)
-static volatile LONG g_packageLive = 0;
 static HBITMAP g_menuBitmap = nullptr; // 메뉴 항목용 ZipMania.exe 아이콘 비트맵(1회 생성, 캐시)
 
 // 아카이브 확장자(소문자, 점 없음) — 정본 READ_EXTS 의 사본, ext_tests 가 대조
@@ -89,22 +87,21 @@ static std::wstring ExePath()
     return ParentDir(ParentDir(ModuleDir())) + L"\\ZipMania.exe";
 }
 
-// HKCU 키 존재 여부
-static bool KeyExists(const wchar_t* sub)
+// 레거시(Win32) 메뉴 여부 = 전경 스레드 포커스 창이 탐색기 파일 목록(SHELLDLL_DefView 하위) 또는 트리(SysTreeView32)
+// Win11 기본 메뉴는 포커스를 XAML 입력 사이트로 가져가므로 거짓, 판정 실패도 거짓(중복 쪽으로 기움) (D3.7)
+static bool InLegacyMenu()
 {
-    HKEY h{};
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, sub, 0, KEY_READ, &h) != ERROR_SUCCESS) return false;
-    RegCloseKey(h);
-    return true;
-}
-
-// 패키지 IExplorerCommand 가 이 메뉴를 맡고 있는지 = 실제 활성화 이력, 또는 새 메뉴 켜짐 + 패키지 COM 클래스 등록
-// 참이면 IContextMenu 는 항목을 넣지 않는다, 클래식 메뉴 강제({86ca1aa0…} 키)면 패키지 항목이 아예 안 뜨므로 거짓 (D3.7)
-static bool PackagedMenuActive()
-{
-    if (g_packageLive) return true;
-    if (KeyExists(L"Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32")) return false;
-    return KeyExists(L"Software\\Classes\\PackagedCom\\ClassIndex\\{F58510CC-5B40-48D9-A9FE-120FD5F23DAE}");
+    HWND fg = GetForegroundWindow();
+    DWORD tid = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+    GUITHREADINFO gi{sizeof(gi)};
+    if (!tid || !GetGUIThreadInfo(tid, &gi) || !gi.hwndFocus) return false;
+    for (HWND h = gi.hwndFocus; h; h = GetAncestor(h, GA_PARENT))
+    {
+        wchar_t cls[64] = L"";
+        GetClassNameW(h, cls, 64);
+        if (!wcscmp(cls, L"SHELLDLL_DefView") || !wcscmp(cls, L"SysTreeView32")) return true;
+    }
+    return false;
 }
 
 static std::wstring ToLower(std::wstring s)
@@ -170,24 +167,41 @@ static std::wstring ParentFolderName(const std::wstring& path)
     return FileName(ParentDir(path));
 }
 
-// OS UI 언어 → 언어 코드, 표에 없는 것은 영어
-static const wchar_t* OsLanguage()
+// OS UI 언어 → 로캘 이름(ko-KR, zh-TW …), 못 얻으면 빈 문자열
+static std::wstring OsLanguage()
 {
-    switch (PRIMARYLANGID(GetUserDefaultUILanguage()))
-    {
-    case LANG_KOREAN: return L"ko";
-    case LANG_JAPANESE: return L"ja";
-    case LANG_CHINESE: return L"zh";
-    case LANG_RUSSIAN: return L"ru";
-    case LANG_ITALIAN: return L"it";
-    case LANG_FRENCH: return L"fr";
-    case LANG_SPANISH: return L"es";
-    case LANG_ARABIC: return L"ar";
-    default: return L"en";
-    }
+    wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
+    if (LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), name, LOCALE_NAME_MAX_LENGTH, 0) <= 0)
+        return L"";
+    return name;
 }
 
-// 설정(settings.toml)의 언어, 지원 코드면 그것, 그 외(system/누락)는 OS 기본으로 추정
+// 언어 코드 → 표준 언어 키, klib-lang 의 lang_key 와 같은 규칙(표에 없는 코드 = en)
+static std::wstring LangKey(const std::wstring& raw)
+{
+    std::vector<std::wstring> parts(1);
+    for (wchar_t c : raw)
+    {
+        if (c == L' ') continue;
+        if (c == L'-' || c == L'_') { parts.emplace_back(); continue; }
+        parts.back() += static_cast<wchar_t>(std::towlower(c));
+    }
+    const std::wstring& base = parts[0];
+    auto has = [&](const wchar_t* tag) {
+        for (size_t i = 1; i < parts.size(); i++)
+            if (parts[i] == tag) return true;
+        return false;
+    };
+    if (base == L"zh") return has(L"hant") || has(L"tw") || has(L"hk") || has(L"mo") ? L"zh-Hant" : L"zh-Hans";
+    if (base == L"pt") return has(L"pt") ? L"pt-PT" : L"pt-BR";
+    if (base == L"no" || base == L"nn") return L"nb";
+    if (base == L"in") return L"id";
+    for (const auto& e : kMenuTexts)
+        if (base == e.code) return base;
+    return L"en";
+}
+
+// 설정(settings.toml)의 언어, system/누락은 OS UI 언어, 표에 없으면 영어
 static const MenuText& MenuTextForUi()
 {
     std::wstring lang;
@@ -215,20 +229,33 @@ static const MenuText& MenuTextForUi()
             fclose(f);
         }
     }
+    if (lang.empty() || lang == L"system")
+        lang = OsLanguage();
 
+    std::wstring key = LangKey(lang);
     for (const auto& e : kMenuTexts)
-        if (lang == e.code) return e.text;
-
-    // system/누락/모르는 값 = OS 기본
-    const wchar_t* os = OsLanguage();
-    for (const auto& e : kMenuTexts)
-        if (wcscmp(os, e.code) == 0) return e.text;
-
-    // 표의 첫 줄은 ko 이므로 폴백은 이름으로 찾는다
-    for (const auto& e : kMenuTexts)
-        if (wcscmp(L"en", e.code) == 0) return e.text;
-
+        if (key == e.code) return e.text;
     return kMenuTexts[0].text;
+}
+
+// 설정(settings.toml)의 shell_menu_cascade, 레거시 메뉴를 하위 메뉴로 펼칠지, 누락 = 평면 (D3.23)
+static bool CascadeMenu()
+{
+    std::wstring path = ParentDir(ExePath()) + L"\\settings.toml";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return false;
+    bool on = false;
+    char line[512];
+    while (fgets(line, sizeof(line), f))
+    {
+        std::string s(line);
+        if (s.rfind("shell_menu_cascade", 0) != 0) continue;
+        auto eq = s.find('=');
+        on = eq != std::string::npos && s.find("true", eq) != std::string::npos;
+        break;
+    }
+    fclose(f);
+    return on;
 }
 
 // ZipMania.exe 를 스위치 + 경로들로 실행
@@ -405,30 +432,52 @@ struct MenuHandler : implements<MenuHandler, IShellExtInit, IContextMenu>
         return m_files.empty() ? E_INVALIDARG : S_OK;
     }
 
-    // IContextMenu — 선택 항목 검사 후 조건부 메뉴 구성(모두 최상위 평면)
+    // IContextMenu — 선택 항목 검사 후 조건부 메뉴 구성, 평면(기본) 또는 앱 이름 하위 메뉴(설정) (D3.23)
     HRESULT __stdcall QueryContextMenu(HMENU hmenu, UINT indexMenu, UINT idCmdFirst, UINT idCmdLast,
                                        UINT uFlags) noexcept override
     {
         if (uFlags & CMF_DEFAULTONLY)
             return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
-        // 패키지 쪽이 새 메뉴와 [추가 옵션 표시] 를 다 맡을 때 중복 방지
-        if (PackagedMenuActive())
-            return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
 
         m_verbs.clear();
         auto entries = BuildEntries(m_files);
+        if (entries.empty())
+            return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
 
-        UINT pos = indexMenu;
+        // 계단형 = 항목은 하위 메뉴에(아이콘 없이), 루트 항목이 아이콘과 마지막 ID
+        HMENU sub = CascadeMenu() ? CreatePopupMenu() : nullptr;
+        HMENU target = sub ? sub : hmenu;
+        const UINT reserve = sub ? 1 : 0;
+
+        UINT pos = sub ? 0 : indexMenu;
         UINT cmd = 0;
         HBITMAP icon = MenuBitmap();
         for (const auto& e : entries)
         {
-            // 배정된 ID 범위를 넘기면 그 자리에서 멈춘다
-            if (idCmdFirst + cmd > idCmdLast) break;
-            InsertMenuW(hmenu, pos, MF_BYPOSITION | MF_STRING, idCmdFirst + cmd, e.label.c_str());
-            if (icon) SetMenuItemBitmaps(hmenu, pos, MF_BYPOSITION, icon, icon);
+            // 배정된 ID 범위를 넘기면 그 자리에서 멈춘다(계단형은 루트 몫 하나를 남김)
+            if (idCmdFirst + cmd + reserve > idCmdLast) break;
+            InsertMenuW(target, pos, MF_BYPOSITION | MF_STRING, idCmdFirst + cmd, e.label.c_str());
+            if (icon && !sub) SetMenuItemBitmaps(target, pos, MF_BYPOSITION, icon, icon);
             m_verbs.emplace_back(e.verb);
             ++pos;
+            ++cmd;
+        }
+
+        if (sub)
+        {
+            if (cmd == 0)
+            {
+                DestroyMenu(sub);
+                return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 0);
+            }
+            MENUITEMINFOW mii{};
+            mii.cbSize = sizeof(mii);
+            mii.fMask = MIIM_SUBMENU | MIIM_STRING | MIIM_ID;
+            mii.wID = idCmdFirst + cmd;
+            mii.hSubMenu = sub;
+            mii.dwTypeData = const_cast<LPWSTR>(MenuTextForUi().appName);
+            InsertMenuItemW(hmenu, indexMenu, TRUE, &mii);
+            if (icon) SetMenuItemBitmaps(hmenu, indexMenu, MF_BYPOSITION, icon, icon);
             ++cmd;
         }
 
@@ -590,8 +639,8 @@ struct RootCommand : implements<RootCommand, IExplorerCommand>
     HRESULT __stdcall GetState(IShellItemArray* items, BOOL, EXPCMDSTATE* state) noexcept override
     {
         Capture(items);
-        // 낼 항목이 없으면 루트 자체를 숨긴다(빈 하위 메뉴 방지)
-        *state = m_entries.empty() ? ECS_HIDDEN : ECS_ENABLED;
+        // 낼 항목 없음(빈 하위 메뉴 방지) 또는 레거시 메뉴(클래식 평면 항목이 맡음) → 루트 숨김
+        *state = (m_entries.empty() || InLegacyMenu()) ? ECS_HIDDEN : ECS_ENABLED;
         return S_OK;
     }
     HRESULT __stdcall Invoke(IShellItemArray*, IBindCtx*) noexcept override { return S_OK; }
@@ -661,10 +710,7 @@ STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void** instance)
         if (rclsid == CLSID_ZipManiaMenu)
             return make<ClassFactory<MenuHandler>>()->QueryInterface(riid, instance);
         if (rclsid == CLSID_ZipManiaCommand)
-        {
-            InterlockedExchange(&g_packageLive, 1);
             return make<ClassFactory<RootCommand>>()->QueryInterface(riid, instance);
-        }
         return CLASS_E_CLASSNOTAVAILABLE;
     }
     catch (...)

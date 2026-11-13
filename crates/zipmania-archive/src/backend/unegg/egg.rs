@@ -79,8 +79,22 @@ impl EggFile {
         self.extras.get(&SIG_FILENAME).is_some_and(|e| e.bit(5))
     }
 
-    /// 파일명, UTF-8 플래그 없으면 CP949 디코드
-    pub fn name(&self) -> String {
+    /// 옛 인코딩 이름(UTF-8 아님 + 비ASCII)인가
+    pub fn has_legacy_name(&self) -> bool {
+        !self.name_is_utf8() && !self.name_raw().is_ascii()
+    }
+
+    fn name_raw(&self) -> &[u8] {
+        let Some(e) = self.extras.get(&SIG_FILENAME) else {
+            return &[];
+        };
+        let off = (if self.name_is_absolute() { 6 } else { 2 })
+            - (if self.name_is_utf8() { 2 } else { 0 });
+        e.data.get(off..).unwrap_or_default()
+    }
+
+    /// 파일명, UTF-8 플래그 없으면 enc 로 디코드
+    pub fn name(&self, enc: crate::names::NameEnc) -> String {
         let Some(e) = self.extras.get(&SIG_FILENAME) else {
             return format!("<이름없음 #{}>", self.id);
         };
@@ -91,7 +105,7 @@ impl EggFile {
         if self.name_is_utf8() {
             String::from_utf8_lossy(raw).into_owned()
         } else {
-            super::decode_legacy(raw)
+            enc.decode(raw)
         }
     }
 
@@ -110,6 +124,25 @@ impl EggFile {
             }
         }
         false
+    }
+
+    /// 해제용 원본 수정 시각, Windows FILETIME → POSIX 순, 없으면 None (D3.24)
+    pub fn mtime(&self) -> Option<std::time::SystemTime> {
+        if let Some(e) = self.extras.get(&SIG_WINDOWS) {
+            if e.data.len() >= 8 {
+                let mut b = [0u8; 8];
+                b.copy_from_slice(&e.data[..8]);
+                return crate::stamp::from_filetime(i64::from_le_bytes(b));
+            }
+        }
+        if let Some(e) = self.extras.get(&SIG_POSIX) {
+            if e.data.len() >= 20 {
+                let mut b = [0u8; 8];
+                b.copy_from_slice(&e.data[12..20]);
+                return crate::stamp::from_unix(i64::from_le_bytes(b));
+            }
+        }
+        None
     }
 
     /// 수정 시각 문자열 YYYY-MM-DD HH:MM:SS, 없으면 빈 문자열

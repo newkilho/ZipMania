@@ -3,7 +3,12 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     export_build_env();
-    embed_resources();
+    // macOS = exe 리소스 없음(아이콘은 번들 icns), 아이콘 ID 표만 생성 (D3.22)
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_resources();
+    } else {
+        let _ = assoc_icons_rc();
+    }
 }
 
 /// icons/icon.ico = 앱 아이콘(리소스 ID 1, 창 아이콘도 이 번호), icon/*.ico = 파일 연결 아이콘(40000 번대)
@@ -25,7 +30,7 @@ fn embed_resources() {
 
 /// 저장소 루트 .env → 컴파일 시점 환경 변수, 프로세스 환경이 있으면 그것이 이김(CI 재정의)
 fn export_build_env() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join(".env");
+    let path = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..").join(".env");
     println!("cargo:rerun-if-changed={}", path.display());
     println!("cargo:rerun-if-env-changed=UPDATE_URL");
 
@@ -67,7 +72,7 @@ fn dotenv_value(path: &Path, key: &str) -> Option<String> {
 
 /// icon/ 폴더 → exe 아이콘 리소스, .rc 조각 + Rust 조회표 동시 생성, ID 는 이름순
 fn assoc_icons_rc() -> String {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("icon");
+    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..").join("icon");
     println!("cargo:rerun-if-changed={}", dir.display());
 
     let mut icons: Vec<PathBuf> = std::fs::read_dir(&dir)

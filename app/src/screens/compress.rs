@@ -8,8 +8,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use kilhoui::{mods, Document, Element};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use crate::wnd::{HWND, LPARAM, WPARAM};
 
 use crate::jobs::{self, JobEvent, JOBS, WM_JOB};
 use crate::models::{CompressBatchItem, CompressLaunch};
@@ -495,9 +494,7 @@ impl wnd::Handler for Handler {
             (st.job_id.take(), st.pending.drain(..).collect::<Vec<_>>())
         };
         JOBS.retire_session(&hwnd.to_string());
-        unsafe {
-            let _ = KillTimer(Some(win.hwnd), TIMER_TICK);
-        }
+        wnd::kill_timer(win.hwnd, TIMER_TICK);
         OPEN.with(|o| *o.borrow_mut() = None);
         // 아무도 들고 있지 않은 요청이 남으면 새 창, 앞 작업이 물러난 뒤에(곧바로 열면 job_busy)
         if !leftover.is_empty() {
@@ -645,6 +642,7 @@ fn render(win: &Window, shared: &Shared) {
         (ui::html(&ui::COMPRESS, &st.lang), ui::is_dark(&settings::load().theme))
     };
     let _ = win.view.load_html(&src);
+    ui::apply_dir(&win.view, &shared.borrow().lang);
     ui::apply_theme(&win.view, &ui::COMPRESS, dark);
     let doc = win.view.document();
     render_rows(&doc, shared);
@@ -1053,9 +1051,7 @@ fn start(shared: &Shared, internal: bool) -> bool {
                 st.job.start(Instant::now());
                 st.screen = Screen::Job;
             }
-            unsafe {
-                let _ = SetTimer(Some(hwnd), TIMER_TICK, 1000, None);
-            }
+            wnd::set_timer(hwnd, TIMER_TICK, 1000);
             refresh(shared);
             true
         }
@@ -1115,9 +1111,7 @@ fn run_compress_item(shared: &Shared) -> bool {
                 st.screen = Screen::Job;
                 st.starting = false;
             }
-            unsafe {
-                let _ = SetTimer(Some(hwnd), TIMER_TICK, 1000, None);
-            }
+            wnd::set_timer(hwnd, TIMER_TICK, 1000);
             refresh(shared);
             true
         }
@@ -1155,9 +1149,7 @@ fn finish_with(shared: &Shared, status: &str, message: String) {
         st.job_id = None;
         st.starting = false;
         st.post_then = None;
-        unsafe {
-            let _ = KillTimer(Some(st.hwnd), TIMER_TICK);
-        }
+        wnd::kill_timer(st.hwnd, TIMER_TICK);
     }
     refresh(shared);
 }

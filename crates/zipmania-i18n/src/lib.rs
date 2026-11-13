@@ -3,13 +3,14 @@
 //! strings 정본 표(LANGS, LANG_LABELS, STRINGS)
 //! text/lang_index Rust 쪽 조회
 //! shell_header 생성물 본문, 파일로 쓰는 것은 gen-strings
+//! mac_lproj_files macOS 번들 지역화 본문, 번들에 쓰는 것은 gen-strings --mac
 
 mod strings;
 
 pub use strings::{LANGS, LANG_LABELS, STRINGS};
 
 /// 모르는 언어가 떨어질 자리, LANGS 안의 영어 위치
-const FALLBACK: usize = 1;
+const FALLBACK: usize = 0;
 
 /// 셸 확장이 포함하는 헤더, 정본에서 생성
 pub const SHELL_HEADER_PATH: &str = "shellext/strings.generated.h";
@@ -82,6 +83,47 @@ fn c_str(s: &str, out: &mut String) {
     out.push('"');
 }
 
+/// Finder 서비스 메뉴 문구 키, 순서 = Info.plist NSServices 순서, 영어 값 = NSMenuItem default (D3.22)
+pub const MAC_SERVICE_KEYS: [&str; 2] = ["shell.compress", "shell.extract"];
+
+/// macOS 번들 지역화 파일들(lproj 폴더, 파일 이름, 본문), 언어마다 ServicesMenu.strings + InfoPlist.strings (D3.22)
+pub fn mac_lproj_files() -> Vec<(String, &'static str, String)> {
+    let mut out = Vec::new();
+    for code in LANGS {
+        let mut services = String::from("/* 생성물, 정본은 zipmania-i18n 의 strings.rs */\n");
+        for key in MAC_SERVICE_KEYS {
+            strings_line(text(key, "en"), text(key, code), &mut services);
+        }
+        let mut info = String::from("/* 생성물, 정본은 zipmania-i18n 의 strings.rs */\n");
+        let name = text("app.name", code);
+        strings_line("CFBundleDisplayName", name, &mut info);
+        strings_line("CFBundleName", name, &mut info);
+        let dir = format!("{code}.lproj");
+        out.push((dir.clone(), "ServicesMenu.strings", services));
+        out.push((dir, "InfoPlist.strings", info));
+    }
+    out
+}
+
+/// .strings 한 줄, "키" = "값";
+fn strings_line(key: &str, value: &str, out: &mut String) {
+    for (i, s) in [key, value].into_iter().enumerate() {
+        if i > 0 {
+            out.push_str(" = ");
+        }
+        out.push('"');
+        for c in s.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+    }
+    out.push_str(";\n");
+}
+
 /// 셸 확장 메뉴 문구, (정본 키, C 필드명) 짝을 언어 순서로
 pub fn shell_header() -> String {
     const FIELDS: [(&str, &str); 11] = [
@@ -147,8 +189,16 @@ mod tests {
     #[test]
     fn 폴백은_영어다() {
         assert_eq!(LANGS[FALLBACK], "en");
-        assert_eq!(lang_index("de"), FALLBACK);
-        assert_eq!(lang_index("ko"), 0);
+        assert_eq!(lang_index("xx"), FALLBACK);
+        assert_eq!(lang_index("ko"), 4);
+    }
+
+    /// 표준 22개 언어 + 맨 뒤 th(klib_lang::lang_key 가 그대로 돌려주는 예외) (D3.23)
+    #[test]
+    fn 언어는_표준_22개와_태국어다() {
+        assert_eq!(LANGS[..22], klib_lang::LANGS);
+        assert_eq!(LANGS[22], "th");
+        assert_eq!(klib_lang::lang_key("th-TH"), "th");
     }
 
     /// 표기 개수가 어긋나면 선택 목록에 빈 항목이 생긴다
@@ -251,6 +301,18 @@ mod tests {
             }
         }
         assert_eq!(fill("<b>{{common.close}}</b> {{없는키}}", "en"), "<b>Close</b> {{없는키}}");
+    }
+
+    /// 언어마다 두 파일, 따옴표 이스케이프
+    #[test]
+    fn 맥_지역화_파일() {
+        let files = mac_lproj_files();
+        assert_eq!(files.len(), LANGS.len() * 2);
+        let ko = files.iter().find(|(d, f, _)| d == "ko.lproj" && *f == "ServicesMenu.strings").unwrap();
+        assert!(ko.2.contains("\"Compress with ZipMania\" = \"집매니아로 압축하기\";\n"));
+        let mut s = String::new();
+        strings_line("a\"b", "c\\d", &mut s);
+        assert_eq!(s, "\"a\\\"b\" = \"c\\\\d\";\n");
     }
 
     /// 정본을 고치고 생성기를 돌리지 않으면 셸 확장이 옛 문구로 남는다

@@ -10,13 +10,15 @@ pub mod error;
 pub mod formats;
 pub mod inputs;
 pub mod models;
+pub mod names;
 pub mod outfile;
 pub mod paths;
+pub mod stamp;
 pub mod times;
 pub mod volumes;
 
 // ── 공개 API 재노출 ──
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use backend::sevenzip::SevenZip;
 pub use backend::unegg::Unegg;
 pub use backend::unzip::Unzip;

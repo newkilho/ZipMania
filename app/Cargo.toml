@@ -1,6 +1,6 @@
 [package]
 name = "zipmania"
-version = "1.0.0"
+version = "1.0.5"
 description = "ZipMania - 현대적 Windows 압축 프로그램"
 authors = ["BNO Corp"]
 edition = "2021"
@@ -22,7 +22,7 @@ zipmania-archive = { path = "../crates/zipmania-archive" }
 # UI 텍스트 정본(앱 화면, 탐색기 메뉴, 파일 유형 이름). 화면 HTML 의 {{키}} 와 코드 문자열.
 zipmania-i18n = { path = "../crates/zipmania-i18n" }
 # 화면 스택 KilhoUI, 정적 링크로 exe 하나 (GUI-KILHO.md, D3.19)
-kilhoui = { path = "D:/Component/C/KilhoUI/bindings/rust/kilhoui", features = ["static"] }
+kilhoui = { path = "../../../../Component/C/KilhoUI/bindings/rust/kilhoui", features = ["static"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 앱 설정(settings.toml) 직렬화 — 사람이 읽기 좋은 config 저장용.
@@ -32,10 +32,12 @@ png = "0.17"
 # 콘솔 압축(-date)의 로컬 시각. 압축모듈이 이미 쓰는 크레이트라 새 의존은 아니다.
 time = { version = "0.3", features = ["local-offset"] }
 
-# 공용 라이브러리(KLib). 업데이트 확인과 네이티브 다이얼로그, 오류 보고.
-klib-update = { path = "D:/Component/Rust/KLib/crates/klib-update" }
-klib-dialog = { path = "D:/Component/Rust/KLib/crates/klib-dialog" }
-klib-except = { path = "D:/Component/Rust/KLib/crates/klib-except" }
+# 공용 라이브러리(KLib). 업데이트 확인과 네이티브 다이얼로그, 오류 보고, 캡션.
+klib-update = { path = "../../../../Component/Rust/KLib/crates/klib-update" }
+klib-dialog = { path = "../../../../Component/Rust/KLib/crates/klib-dialog" }
+klib-except = { path = "../../../../Component/Rust/KLib/crates/klib-except" }
+klib-caption = { path = "../../../../Component/Rust/KLib/crates/klib-caption" }
+klib-lang = { path = "../../../../Component/Rust/KLib/crates/klib-lang" }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [
@@ -69,6 +71,8 @@ windows = { version = "0.61", features = [
     "Win32_UI_Accessibility",
     # 위 판정에 쓰는 GetCurrentProcessId. 토큰을 여는 OpenProcessToken 도 여기에 있다.
     "Win32_System_Threading",
+    # 설치/제거 전 떠 있는 앱 종료 대기(maintenance): 같은 exe 이름 프로세스 목록.
+    "Win32_System_Diagnostics_ToolHelp",
     # 콘솔 압축(c ...): GUI 서브시스템 exe 를 부모 콘솔에 붙이는 AttachConsole.
     "Win32_System_Console",
     # 내장 Administrator 판정(msix): GetTokenInformation(TokenUser) + SID 의 RID 500.
@@ -87,3 +91,49 @@ windows-core = "0.61"
 winreg = "0.52"
 
 # 릴리스 프로파일(codegen-units/lto/opt-level/strip)은 워크스페이스 루트 Cargo.toml 에 둔다.
+
+# Cocoa 창틀(wnd/macos.rs), AppKit 은 메인 스레드 전용, KilhoUI 는 contentView 에 붙는다 (DESIGN.md 3.22)
+# 기본 기능은 AppKit 전부라 컴파일이 길다 - 쓰는 것만 켠다(klib-dialog 와 같은 판)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "NSArray",
+    "NSData",
+    "NSDate",
+    "NSDictionary",
+    "NSGeometry",
+    "NSLocale",
+    "NSNotification",
+    "NSObject",
+    "NSString",
+    "NSTimer",
+    "NSURL",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "objc2-core-foundation",
+    "NSApplication",
+    "NSBitmapImageRep",
+    "NSColorSpace",
+    "NSDragging",
+    "NSEvent",
+    "NSGraphics",
+    "NSGraphicsContext",
+    "NSImage",
+    "NSImageRep",
+    "NSMenu",
+    "NSMenuItem",
+    "NSOpenPanel",
+    "NSPanel",
+    "NSPasteboard",
+    "NSResponder",
+    "NSSavePanel",
+    "NSScreen",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+] }

@@ -16,7 +16,7 @@
       <div class="picker">
         <div class="address">
           <span class="lb">{{extract.destFolder}}</span>
-          <input type="text" id="dest" placeholder="{{extract.destPlaceholder}}">
+          <input type="text" id="dest" dir="ltr" placeholder="{{extract.destPlaceholder}}">
         </div>
         <div class="browser" id="browser">
           <div class="quick" id="quick"></div>
@@ -25,7 +25,7 @@
           <div class="menu hidden" id="menu">
             <button class="menu-item" id="menu-new">{{folderPicker.newFolderMenu}}</button>
             <div class="menu-name hidden" id="menu-name">
-              <input type="text" id="new-folder" placeholder="{{folderPicker.newFolderName}}">
+              <input type="text" id="new-folder" dir="auto" placeholder="{{folderPicker.newFolderName}}">
               <button class="mbtn" id="new-folder-ok">{{common.confirm}}</button>
             </div>
             <div class="menu-error hidden" id="menu-error"></div>

@@ -1,4 +1,4 @@
-/* Settings window: category list on the left, one pane on the right,
+/* Settings window: category list at the start, one pane at the end,
    [Reset] under the list. Values save as they change (no OK).
    Shared settings form layout, same as KPlayer (G). */
 
@@ -22,7 +22,7 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
 }
 
 .settings .cats {
@@ -90,8 +90,8 @@
   gap: 12px;
 }
 
-/* One setting per 28px line, 12px apart (40px pitch): label left,
-   control right and centered on the line. */
+/* One setting per 28px line, 12px apart (40px pitch): label at the start,
+   control at the end and centered on the line. */
 .settings .pane {
   display: flex;
   flex-direction: column;
@@ -127,7 +127,7 @@
 }
 
 .settings select {
-  width: 170px;
+  width: 140px;
 }
 
 .settings .desc {
@@ -187,15 +187,60 @@
   opacity: 0.6;
 }
 
+/* About page: icon + name, info lines, then the notices text filling the rest. */
+.settings .pane.about {
+  flex: 1;
+  min-height: 0;
+}
+
+.settings .app-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.settings .app-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.settings .app-name {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.settings .link {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.settings .link:hover {
+  text-decoration: underline;
+}
+
+.settings .notices {
+  flex: 1;
+  min-height: 120px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .settings .note {
   padding: 8px 10px;
-  border-left: 2px solid var(--border);
+  border-inline-start: 2px solid var(--border);
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .settings .note.warn {
-  border-left-color: var(--warn-text);
+  border-inline-start-color: var(--warn-text);
   color: var(--warn-text);
 }

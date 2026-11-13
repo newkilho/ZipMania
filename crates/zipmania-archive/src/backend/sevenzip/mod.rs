@@ -219,6 +219,18 @@ unsafe fn collect_sizes(arc: &IInArchive, n: usize) -> Vec<Option<u64>> {
         .map(|i| get_u64_opt(arc, i, KPID_SIZE))
         .collect()
 }
+/// 인덱스별 원본 수정 시각(kpidMTime), 없음 = None = 해제 시각 유지 (D3.24)
+unsafe fn collect_mtimes(arc: &IInArchive, n: usize) -> Vec<Option<std::time::SystemTime>> {
+    (0..n as u32)
+        .map(|i| {
+            let mut p = prop::PropVariant::empty();
+            let _ = arc.GetProperty(i, KPID_MTIME, &mut p);
+            let v = p.as_filetime().and_then(|ft| crate::stamp::from_filetime(ft as i64));
+            p.clear();
+            v
+        })
+        .collect()
+}
 unsafe fn get_mtime(arc: &IInArchive, index: u32) -> String {
     let mut p = prop::PropVariant::empty();
     let _ = arc.GetProperty(index, KPID_MTIME, &mut p);
@@ -350,6 +362,19 @@ fn open_for_read(dll: &Dll, archive: &str, password: Option<&str>) -> Result<IIn
             Some(_) => streams::open_input_volumes(Path::new(archive))?,
             None => streams::open_input_file(Path::new(archive))?,
         };
+        // 사용자가 고른 이름 인코딩 → cp 속성(폴백 zip), 못 받는 핸들러 = 무시 (D3.25)
+        if let Some(enc) = crate::names::override_for(archive) {
+            if let Ok(setp) = arc.cast::<ISetProperties>() {
+                let name = ffi::to_wide_nul("cp");
+                let mut pv = prop::PropVariant::empty();
+                pv.set_u32(enc.codepage());
+                let ptrs = [name.as_ptr()];
+                unsafe {
+                    let _ = setp.SetProperties(ptrs.as_ptr(), &pv, 1);
+                }
+                pv.clear();
+            }
+        }
         let (open_cb, crypto) = callbacks::make_open_cb(password);
         let max_check: u64 = 1 << 23;
         let hr = unsafe { arc.Open(stream.as_raw(), &max_check, open_cb.as_raw()) };
@@ -451,9 +476,11 @@ fn do_extract(
     let indices = selected_indices(&meta, &opts.selected);
 
     let sink = ProgressSink::new(&mut *on_progress);
+    let mtimes = Arc::new(unsafe { collect_mtimes(&arc, meta.len()) });
     let (cb, shared) = callbacks::make_extract_cb(ExtractCfg {
         entries: meta.clone(),
         sizes,
+        mtimes,
         dest: PathBuf::from(&opts.dest),
         keep_paths: opts.keep_paths,
         overwrite: opts.overwrite,
@@ -480,6 +507,7 @@ fn do_extract(
     }
     // 마지막 항목 임시 파일 마감, 취소/실패로 빠지기 전에 부를 것
     shared.settle_pending();
+    shared.apply_dir_times();
 
     if shared.aborted.load(std::sync::atomic::Ordering::SeqCst) {
         return ExtractResult::canceled();
@@ -603,7 +631,7 @@ fn do_create(
                 ))
             }
         };
-        let mut names: Vec<Vec<u16>> = Vec::new();
+        let mut names: Vec<Vec<ffi::WChar>> = Vec::new();
         let mut values: Vec<prop::PropVariant> = Vec::new();
         if opts.format.has_level() {
             names.push(ffi::to_wide_nul("x"));
@@ -623,7 +651,7 @@ fn do_create(
             pv.set_u32(t.max(1));
             values.push(pv);
         }
-        let name_ptrs: Vec<*const u16> = names.iter().map(|n| n.as_ptr()).collect();
+        let name_ptrs: Vec<*const ffi::WChar> = names.iter().map(|n| n.as_ptr()).collect();
         let hr = unsafe {
             setp.SetProperties(name_ptrs.as_ptr(), values.as_ptr(), values.len() as u32)
         };
@@ -892,6 +920,7 @@ fn do_test(sz: &SevenZip, archive: &str, password: Option<&str>) -> Result<(), Z
         entries: meta,
         // 파일 안 쓰는 경로 → 크기 대조 없음
         sizes: Arc::new(Vec::new()),
+        mtimes: Arc::new(Vec::new()),
         dest: PathBuf::new(),
         keep_paths: true,
         overwrite: OverwriteMode::Overwrite,
@@ -943,6 +972,7 @@ fn do_test_report(
         entries: meta.clone(),
         // 파일 안 쓰는 경로 → 크기 대조 없음
         sizes: Arc::new(Vec::new()),
+        mtimes: Arc::new(Vec::new()),
         dest: PathBuf::new(),
         keep_paths: true,
         overwrite: OverwriteMode::Overwrite,
@@ -1099,6 +1129,7 @@ fn do_scan_report(
         entries: meta.clone(),
         // 파일 안 쓰는 경로 → 크기 대조 없음
         sizes: Arc::new(Vec::new()),
+        mtimes: Arc::new(Vec::new()),
         dest: PathBuf::new(),
         keep_paths: true,
         overwrite: OverwriteMode::Overwrite,
@@ -1223,6 +1254,7 @@ fn do_read_entry(
         entries: meta,
         // 파일 안 쓰는 경로 → 크기 대조 없음
         sizes: Arc::new(Vec::new()),
+        mtimes: Arc::new(Vec::new()),
         dest: PathBuf::new(),
         keep_paths: false,
         overwrite: OverwriteMode::Overwrite,
@@ -1295,9 +1327,11 @@ fn do_extract_entry_to_file(
     }
 
     let cancel = Arc::new(AtomicBool::new(false));
+    let mtimes = Arc::new(unsafe { collect_mtimes(&arc, meta.len()) });
     let (cb, shared) = callbacks::make_extract_cb(ExtractCfg {
         entries: meta,
         sizes,
+        mtimes,
         dest: PathBuf::new(),
         keep_paths: false,
         overwrite: OverwriteMode::Overwrite,
@@ -1375,6 +1409,7 @@ fn do_extract_entry_to_writer(
         entries: meta,
         // 파일 안 쓰는 경로 → 크기 대조 없음
         sizes: Arc::new(Vec::new()),
+        mtimes: Arc::new(Vec::new()),
         dest: PathBuf::new(),
         keep_paths: false,
         overwrite: OverwriteMode::Overwrite,
@@ -1620,7 +1655,7 @@ mod integration_tests {
             .join("..")
             .join("app")
             .join("binaries")
-            .join("7z.dll")
+            .join(crate::backend::sevenzip::ffi::LIB_FILE)
     }
     /// 픽스처 생성, 교차검증용 7z.exe(배포 미포함)
     fn exe() -> PathBuf {
@@ -1629,7 +1664,7 @@ mod integration_tests {
             .join("..")
             .join("app")
             .join("binaries")
-            .join("7z.exe")
+            .join(crate::backend::sevenzip::ffi::EXE_FILE)
     }
     fn backend() -> SevenZip {
         SevenZip::new(dll())
@@ -2598,7 +2633,7 @@ mod single_stream_tests {
             decisions: Default::default(),
         };
         let mut prog = |_p: Progress| {};
-        SevenZip::new(bin("7z.dll")).extract(&opts, &mut prog, Arc::new(AtomicBool::new(false)))
+        SevenZip::new(bin(crate::backend::sevenzip::ffi::LIB_FILE)).extract(&opts, &mut prog, Arc::new(AtomicBool::new(false)))
     }
 
     fn case(tag: &str, sw: &str, arc_name: &str) {
@@ -2607,7 +2642,7 @@ mod single_stream_tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("원본.txt"), "단일 스트림 내용").unwrap();
 
-        let o = Command::new(bin("7z.exe"))
+        let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE))
             .current_dir(&dir)
             .args(["a", "-y", sw, arc_name, "원본.txt"])
             .output()
@@ -2615,7 +2650,7 @@ mod single_stream_tests {
         assert!(o.status.success(), "픽스처 생성 실패: {}", String::from_utf8_lossy(&o.stdout));
 
         let arc = dir.join(arc_name);
-        let sz = SevenZip::new(bin("7z.dll"));
+        let sz = SevenZip::new(bin(crate::backend::sevenzip::ffi::LIB_FILE));
         let entries = sz.list(arc.to_str().unwrap(), None).expect("목록 실패");
         eprintln!("[{tag}] 목록 = {entries:?}");
         assert!(!entries.is_empty(), "[{tag}] 목록이 비었다");
@@ -2660,13 +2695,13 @@ mod single_stream_tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("원본.txt"), "tgz 내용").unwrap();
-        let o = Command::new(bin("7z.exe"))
+        let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE))
             .current_dir(&dir)
             .args(["a", "-y", "-ttar", "백업.tar", "원본.txt"])
             .output()
             .expect("tar 생성 실패");
         assert!(o.status.success());
-        let o = Command::new(bin("7z.exe"))
+        let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE))
             .current_dir(&dir)
             .args(["a", "-y", "-tgzip", "백업.tgz", "백업.tar"])
             .output()
@@ -2693,7 +2728,10 @@ mod single_stream_tests {
 
     #[test]
     fn 유도_이름_규칙() {
+        #[cfg(windows)]
         assert_eq!(derived_entry_name(r"D:\원본.txt.bz2"), "원본.txt");
+        #[cfg(target_os = "macos")]
+        assert_eq!(derived_entry_name("/Users/a/원본.txt.bz2"), "원본.txt");
         assert_eq!(derived_entry_name("a.xz"), "a");
         assert_eq!(derived_entry_name("백업.tgz"), "백업.tar");
         assert_eq!(derived_entry_name("백업.tbz2"), "백업.tar");
@@ -2725,7 +2763,7 @@ mod conflict_tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("a.txt"), "새 내용").unwrap();
-        let o = Command::new(bin("7z.exe"))
+        let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE))
             .current_dir(&dir)
             .args(["a", "-y", "-tzip", "arc.zip", "a.txt"])
             .output()
@@ -2752,7 +2790,7 @@ mod conflict_tests {
                 .collect(),
         };
         let mut prog = |_p: Progress| {};
-        match SevenZip::new(bin("7z.dll")).extract(&opts, &mut prog, Arc::new(AtomicBool::new(false))) {
+        match SevenZip::new(bin(crate::backend::sevenzip::ffi::LIB_FILE)).extract(&opts, &mut prog, Arc::new(AtomicBool::new(false))) {
             ExtractResult::Done { .. } => {}
             ExtractResult::Failed(e) => panic!("해제 실패: {} {}", e.code, e.message),
         }
@@ -2830,7 +2868,7 @@ mod zip_slip_tests {
             .join("..")
             .join("app")
             .join("binaries")
-            .join("7z.dll")
+            .join(crate::backend::sevenzip::ffi::LIB_FILE)
     }
 
     /// 범용 플래그 비트 11 = 이름 UTF-8. 없으면 7z 가 CP949 로 읽는다
@@ -3028,7 +3066,7 @@ mod bomb_tests {
             }
         }
         let arc = dir.join("bomb.zip");
-        let o = Command::new(bin("7z.exe"))
+        let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE))
             .current_dir(&dir)
             .args(["a", "-y", "-tzip", "-mx=9", "bomb.zip", "bomb.bin"])
             .output()
@@ -3036,7 +3074,7 @@ mod bomb_tests {
         assert!(o.status.success(), "픽스처 생성 실패");
         let _ = fs::remove_file(&big); // 원본 불필요(용량 회수)
 
-        let sz = SevenZip::new(bin("7z.dll"));
+        let sz = SevenZip::new(bin(crate::backend::sevenzip::ffi::LIB_FILE));
         let r = sz.read_entry_to_memory(arc.to_str().unwrap(), "bomb.bin", None);
         assert!(
             r.is_err(),

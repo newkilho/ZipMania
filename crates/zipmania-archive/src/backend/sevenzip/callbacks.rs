@@ -9,12 +9,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use windows_core::{Interface, BSTR, HRESULT};
+use windows_core::{Interface, HRESULT};
 
 use crate::backend::{MissingItem, MissingReason, Progress};
 use super::com::*;
 use super::crc32;
-use super::ffi::to_wide_nul;
+use super::ffi::{alloc_bstr, WChar};
 use super::prop::PropVariant;
 use super::streams;
 use super::OverwriteMode;
@@ -42,13 +42,11 @@ impl ProgressSink {
 }
 
 // 암호를 BSTR 로 기록(7z 가 SysFreeString 으로 정리), 없으면 널 + S_FALSE
-unsafe fn write_password(pw: &Option<Vec<u16>>, out: *mut *const u16) -> HRESULT {
+unsafe fn write_password(pw: &Option<String>, out: *mut *const WChar) -> HRESULT {
     match pw {
-        Some(wide) => {
-            let s = String::from_utf16_lossy(&wide[..wide.len().saturating_sub(1)]);
-            let b = BSTR::from(s);
+        Some(s) => {
             if !out.is_null() {
-                *out = b.into_raw();
+                *out = alloc_bstr(s);
             }
             S_OK
         }
@@ -69,7 +67,7 @@ fn basename(p: &str) -> String {
 
 #[windows_core::implement(IArchiveOpenCallback, ICryptoGetTextPassword)]
 struct OpenCb {
-    password: Option<Vec<u16>>,
+    password: Option<String>,
     crypto_requested: Arc<AtomicBool>,
 }
 
@@ -83,7 +81,7 @@ impl IArchiveOpenCallback_Impl for OpenCb_Impl {
 }
 
 impl ICryptoGetTextPassword_Impl for OpenCb_Impl {
-    unsafe fn CryptoGetTextPassword(&self, password: *mut *const u16) -> HRESULT {
+    unsafe fn CryptoGetTextPassword(&self, password: *mut *const WChar) -> HRESULT {
         self.crypto_requested.store(true, Ordering::SeqCst);
         write_password(&self.password, password)
     }
@@ -93,7 +91,7 @@ impl ICryptoGetTextPassword_Impl for OpenCb_Impl {
 pub fn make_open_cb(password: Option<&str>) -> (IArchiveOpenCallback, Arc<AtomicBool>) {
     let flag = Arc::new(AtomicBool::new(false));
     let cb: IArchiveOpenCallback = OpenCb {
-        password: password.map(to_wide_nul),
+        password: password.map(str::to_string),
         crypto_requested: flag.clone(),
     }
     .into();
@@ -111,6 +109,7 @@ pub struct ExtractShared {
     pub unsafe_paths: Arc<Mutex<Vec<String>>>,
     pub failed_paths: Arc<Mutex<Vec<MissingItem>>>,
     pending: Arc<Mutex<Option<PendingStaged>>>,
+    dir_times: Arc<Mutex<crate::stamp::DirTimes>>,
 }
 
 /// 임시 파일에 쓰는 중인 항목 하나
@@ -122,6 +121,11 @@ struct PendingStaged {
 }
 
 impl ExtractShared {
+    /// 폴더 원본 시각 기록, 파일을 다 옮긴 뒤(settle_pending 다음) 호출 (D3.24)
+    pub fn apply_dir_times(&self) {
+        std::mem::take(&mut *self.dir_times.lock().unwrap()).apply();
+    }
+
     /// 대기 항목 마무리 — 성공이면 옮기고 아니면 임시 파일만 지운다
     /// 스트림이 풀린 뒤에 부른다(다음 항목의 GetStream 과 Extract 직후 두 곳)
     pub fn settle_pending(&self) {
@@ -209,6 +213,7 @@ struct ScanReportState {
 pub struct ExtractCfg<'a> {
     pub entries: Arc<Vec<(String, bool)>>,
     pub sizes: Arc<Vec<Option<u64>>>,
+    pub mtimes: Arc<Vec<Option<std::time::SystemTime>>>,
     pub dest: PathBuf,
     pub keep_paths: bool,
     pub overwrite: OverwriteMode,
@@ -228,12 +233,13 @@ pub struct ExtractCfg<'a> {
 struct ExtractCb {
     entries: Arc<Vec<(String, bool)>>,
     sizes: Arc<Vec<Option<u64>>>,
+    mtimes: Arc<Vec<Option<std::time::SystemTime>>>,
     dest: PathBuf,
     keep_paths: bool,
     overwrite: OverwriteMode,
     decisions: HashMap<String, OverwriteMode>,
     test_mode: bool,
-    password: Option<Vec<u16>>,
+    password: Option<String>,
     total: Mutex<u64>,
     current_file: Mutex<Option<String>>,
     progress: Option<ProgressSink>,
@@ -387,7 +393,8 @@ impl IArchiveExtractCallback_Impl for ExtractCb_Impl {
         if let Some((target, path)) = &self.file_target {
             if ask_mode == ASK_EXTRACT && index == *target && !is_dir {
                 match crate::outfile::StagedFile::create(path) {
-                    Ok((f, staged)) => {
+                    Ok((f, mut staged)) => {
+                        staged.set_mtime(self.mtimes.get(index as usize).copied().flatten());
                         *self.shared.pending.lock().unwrap() = Some(PendingStaged {
                             staged,
                             path: path.to_string_lossy().into_owned(),
@@ -454,6 +461,9 @@ impl IArchiveExtractCallback_Impl for ExtractCb_Impl {
         if is_dir {
             if let Err(e) = std::fs::create_dir_all(&target) {
                 self.record_failure(path, MissingReason::CreateDir, &e);
+            } else if self.keep_paths {
+                let t = self.mtimes.get(index as usize).copied().flatten();
+                self.shared.dir_times.lock().unwrap().push(&target, t);
             }
             return S_OK;
         }
@@ -481,7 +491,8 @@ impl IArchiveExtractCallback_Impl for ExtractCb_Impl {
         // 성공 시에만 제자리로 이동(settle_pending), 즉시 열어 자르면 손상
         // 아카이브의 CRC 오류 하나로 멀쩡하던 기존 파일이 사라진다
         match crate::outfile::StagedFile::create(&target) {
-            Ok((f, staged)) => {
+            Ok((f, mut staged)) => {
+                staged.set_mtime(self.mtimes.get(index as usize).copied().flatten());
                 *self.shared.pending.lock().unwrap() = Some(PendingStaged {
                     staged,
                     path: path.replace('\\', "/"),
@@ -556,7 +567,7 @@ impl IArchiveExtractCallback_Impl for ExtractCb_Impl {
 }
 
 impl ICryptoGetTextPassword_Impl for ExtractCb_Impl {
-    unsafe fn CryptoGetTextPassword(&self, password: *mut *const u16) -> HRESULT {
+    unsafe fn CryptoGetTextPassword(&self, password: *mut *const WChar) -> HRESULT {
         self.shared.crypto_requested.store(true, Ordering::SeqCst);
         write_password(&self.password, password)
     }
@@ -571,16 +582,18 @@ pub fn make_extract_cb(cfg: ExtractCfg<'_>) -> (IArchiveExtractCallback, Extract
         unsafe_paths: Arc::new(Mutex::new(Vec::new())),
         failed_paths: Arc::new(Mutex::new(Vec::new())),
         pending: Arc::new(Mutex::new(None)),
+        dir_times: Arc::new(Mutex::new(Default::default())),
     };
     let cb: IArchiveExtractCallback = ExtractCb {
         entries: cfg.entries,
         sizes: cfg.sizes,
+        mtimes: cfg.mtimes,
         dest: cfg.dest,
         keep_paths: cfg.keep_paths,
         overwrite: cfg.overwrite,
         decisions: cfg.decisions,
         test_mode: cfg.test_mode,
-        password: cfg.password.map(to_wide_nul),
+        password: cfg.password.map(str::to_string),
         total: Mutex::new(0),
         current_file: Mutex::new(None),
         progress: cfg.progress,
@@ -638,7 +651,7 @@ pub struct UpdateCfg<'a> {
 #[windows_core::implement(IArchiveUpdateCallback, ICryptoGetTextPassword2)]
 struct UpdateCb {
     items: Arc<Vec<UpdateItem>>,
-    password: Option<Vec<u16>>,
+    password: Option<String>,
     total: Mutex<u64>,
     current_file: Mutex<Option<String>>,
     progress: Option<ProgressSink>,
@@ -765,17 +778,15 @@ impl ICryptoGetTextPassword2_Impl for UpdateCb_Impl {
     unsafe fn CryptoGetTextPassword2(
         &self,
         password_is_defined: *mut i32,
-        password: *mut *const u16,
+        password: *mut *const WChar,
     ) -> HRESULT {
         match &self.password {
-            Some(wide) => {
+            Some(s) => {
                 if !password_is_defined.is_null() {
                     *password_is_defined = 1;
                 }
-                let s = String::from_utf16_lossy(&wide[..wide.len().saturating_sub(1)]);
-                let b = BSTR::from(s);
                 if !password.is_null() {
-                    *password = b.into_raw();
+                    *password = alloc_bstr(s);
                 }
             }
             None => {
@@ -799,7 +810,7 @@ pub fn make_update_cb(cfg: UpdateCfg<'_>) -> (IArchiveUpdateCallback, UpdateShar
     };
     let cb: IArchiveUpdateCallback = UpdateCb {
         items: cfg.items,
-        password: cfg.password.map(to_wide_nul),
+        password: cfg.password.map(str::to_string),
         total: Mutex::new(0),
         current_file: Mutex::new(None),
         progress: cfg.progress,
@@ -852,6 +863,7 @@ mod settle_tests {
             unsafe_paths: Arc::new(Mutex::new(Vec::new())),
             failed_paths: Arc::new(Mutex::new(Vec::new())),
             pending: Arc::new(Mutex::new(None)),
+            dir_times: Arc::new(Mutex::new(Default::default())),
         }
     }
 

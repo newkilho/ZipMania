@@ -26,19 +26,33 @@ pub fn shellext_dll_path() -> String {
         .to_string()
 }
 
-/// 번들 7z.dll, dev = app/binaries, 배포 = exe 옆 평면 배치
+/// 번들 7z 엔진 파일 이름
+#[cfg(not(target_os = "macos"))]
+const SEVENZIP_FILE: &str = "7z.dll";
+#[cfg(target_os = "macos")]
+const SEVENZIP_FILE: &str = "7z.so";
+
+/// 번들 7z.dll, dev = app/binaries, 배포 = exe 옆 평면 배치, macOS 배포 = 번들 Contents/Frameworks (D3.22)
 pub fn sevenzip_dll_file() -> Result<PathBuf, zipmania_archive::SevenZipError> {
     #[cfg(debug_assertions)]
     {
-        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join("7z.dll"))
+        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join(SEVENZIP_FILE))
     }
-    #[cfg(not(debug_assertions))]
+    #[cfg(all(not(debug_assertions), target_os = "macos"))]
+    {
+        let dir = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().and_then(|p| p.parent()).map(|p| p.join("Frameworks")))
+            .ok_or_else(|| zipmania_archive::SevenZipError::Resource("실행 파일 폴더를 찾지 못했습니다".to_string()))?;
+        Ok(dir.join(SEVENZIP_FILE))
+    }
+    #[cfg(all(not(debug_assertions), not(target_os = "macos")))]
     {
         let dir = std::env::current_exe()
             .ok()
             .and_then(|e| e.parent().map(|p| p.to_path_buf()))
             .ok_or_else(|| zipmania_archive::SevenZipError::Resource("실행 파일 폴더를 찾지 못했습니다".to_string()))?;
-        Ok(dir.join("7z.dll"))
+        Ok(dir.join(SEVENZIP_FILE))
     }
 }
 

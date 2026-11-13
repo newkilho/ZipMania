@@ -88,7 +88,8 @@ fn ask(
         content: text.content,
         icon: klib_dialog::Icon::Warning,
         buttons: klib_dialog::Buttons::YesNo,
-        parent: main.filter(|&h| visible(h)),
+        // 숨김/최소화 부모는 라이브러리가 거름, 거르지 말고 그대로(항상 위 부모 반영)
+        parent: main,
         stay_on_top: info.stay_on_top,
         ..Default::default()
     };
@@ -113,22 +114,7 @@ fn ask(
     }
 }
 
-/// 메인 창이 보일 때만 다이얼로그 부모, 숨은 창을 부모로 주면 다이얼로그가 안 보인다(알림 바는 숨은 창에도 붙여 둠)
-fn visible(hwnd: isize) -> bool {
-    #[cfg(windows)]
-    {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
-        return unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = hwnd;
-        false
-    }
-}
-
-/// 안내 문구 언어 코드, 설정 언어 또는 OS 언어, 앱 UI 언어에 맞추기 금지 — klib_update::text 는 9개 언어(U)
+/// 안내 문구 언어 코드, 설정 언어 또는 OS 언어, 앱 UI 언어에 맞추기 금지 — klib_update::text 는 표준 22개 언어(U7)
 pub fn language() -> String {
     language_from(&crate::settings::load().language)
 }
@@ -149,8 +135,8 @@ fn split_lang(argv: &mut Vec<String>) -> Option<String> {
     while let Some(i) = argv.iter().position(|a| a.eq_ignore_ascii_case("--lang")) {
         let value = argv.get(i + 1).filter(|v| !v.starts_with('-')).cloned();
         argv.drain(i..i + 1 + value.is_some() as usize);
-        if let Some(c) = value.map(|v| normalize(&v)).filter(|c| !c.is_empty()) {
-            code = Some(c);
+        if let Some(v) = value {
+            code = Some(klib_lang::lang_key(&v).to_string());
         }
     }
     code
@@ -161,12 +147,7 @@ pub fn clear_lang_override() {
     *LANG_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-/// 언어 코드 두 자리 소문자, ko-KR → ko
-fn normalize(raw: &str) -> String {
-    raw.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase()
-}
-
-/// 설정값(system/ko/en) → 언어 코드, --lang 강제 언어 우선, 설치/제거 훅에서도 사용
+/// 설정값(system/코드) → 표준 언어 키(klib_lang::lang_key), --lang 강제 언어 우선, 설치/제거 훅에서도 사용
 pub fn language_from(configured: &str) -> String {
     if let Some(code) = LANG_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return code;
@@ -177,8 +158,7 @@ pub fn language_from(configured: &str) -> String {
     } else {
         configured
     };
-    // 델파이는 ko 처럼 두 자리 전송, ko-KR 에서 앞부분만 사용
-    normalize(&raw)
+    klib_lang::lang_key(&raw).to_string()
 }
 
 #[cfg(windows)]
@@ -192,7 +172,13 @@ fn os_language() -> String {
     String::from_utf16_lossy(&buf[..(len - 1) as usize])
 }
 
-#[cfg(not(windows))]
+/// macOS = 사용자 선호 언어 첫째, 번들 앱에는 LANG 없음 (D3.22)
+#[cfg(target_os = "macos")]
+fn os_language() -> String {
+    objc2_foundation::NSLocale::preferredLanguages().firstObject().map(|s| s.to_string()).unwrap_or_default()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn os_language() -> String {
     std::env::var("LANG").unwrap_or_default()
 }
@@ -211,8 +197,7 @@ fn open_url(url: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = url;
-        Err("미지원".into())
+        std::process::Command::new("/usr/bin/open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -233,6 +218,9 @@ mod tests {
         let mut a = argv(&["z.exe", "x", r"D:\a.zip", "--LANG", "en"]);
         assert_eq!(split_lang(&mut a).as_deref(), Some("en"));
         assert_eq!(a, argv(&["z.exe", "x", r"D:\a.zip"]));
+
+        let mut a = argv(&["z.exe", "--lang", "zh-TW"]);
+        assert_eq!(split_lang(&mut a).as_deref(), Some("zh-Hant"));
     }
 
     #[test]

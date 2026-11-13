@@ -177,20 +177,28 @@ pub struct StagedFile {
     path: PathBuf,
     target: PathBuf,
     settled: bool,
+    stamp: Option<std::fs::File>,
+    mtime: Option<std::time::SystemTime>,
 }
 
 impl StagedFile {
     /// 임시 파일 독점 생성(create_new) → 오픈, 핸들 = 확실히 우리가 만든 파일
+    /// 시각용 핸들 사본 보관, 이름으로 다시 열기 금지 (D3.24)
     pub fn create(target: &Path) -> std::io::Result<(std::fs::File, Self)> {
         match open_new_tmp(target) {
-            Ok((f, tmp)) => Ok((
-                f,
-                Self {
-                    path: tmp,
-                    target: target.to_path_buf(),
-                    settled: false,
-                },
-            )),
+            Ok((f, tmp)) => {
+                let stamp = f.try_clone().ok();
+                Ok((
+                    f,
+                    Self {
+                        path: tmp,
+                        target: target.to_path_buf(),
+                        settled: false,
+                        stamp,
+                        mtime: None,
+                    },
+                ))
+            }
             Err(e) => Err(std::io::Error::other(e.message)),
         }
     }
@@ -199,8 +207,17 @@ impl StagedFile {
         &self.path
     }
 
-    /// 성공 → 제자리 이동, 호출 전 파일 핸들 닫기 필수(Windows)
+    /// 원본 수정 시각, commit 직전 기록, None = 해제 시각 유지
+    pub fn set_mtime(&mut self, t: Option<std::time::SystemTime>) {
+        self.mtime = t;
+    }
+
+    /// 성공 → 제자리 이동, 호출 전 쓰기 핸들 닫기 필수(Windows), 시각 = 쓰기 핸들 닫은 뒤 기록
     pub fn commit(mut self) -> Result<(), ZipManiaError> {
+        if let (Some(f), Some(t)) = (self.stamp.take(), self.mtime) {
+            let _ = f.set_modified(t);
+        }
+        self.stamp = None;
         let r = commit_replace(&self.path, &self.target);
         // rename 실패 = 마감 아님, Drop 이 임시 파일 정리, 기존 파일 유지
         self.settled = r.is_ok();
@@ -212,12 +229,14 @@ impl StagedFile {
 
     /// 실패나 취소 → 쓰던 것만 삭제, 삭제 실패 = 마감 아님(Drop 이 재시도)
     pub fn abort(mut self) {
+        self.stamp = None;
         self.settled = std::fs::remove_file(&self.path).is_ok();
     }
 }
 
 impl Drop for StagedFile {
     fn drop(&mut self) {
+        self.stamp = None;
         if !self.settled {
             let _ = std::fs::remove_file(&self.path);
         }

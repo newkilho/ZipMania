@@ -12,7 +12,7 @@ use crate::error::ZipManiaError;
 use crate::formats::{unique_path, OverwriteMode};
 use crate::paths;
 
-use super::{canceled, entry_name, open_entry, Archive};
+use super::{canceled, entry_mtime, entry_name, open_entry, Archive};
 
 /// 항목의 선택 범위 포함 여부, 비면 전체
 fn in_scope(path: &str, selected: &[String]) -> bool {
@@ -41,7 +41,8 @@ pub fn extract_all(
     }
 
     // 진행률 분모
-    let mut targets: Vec<(usize, String, bool, u64)> = Vec::new();
+    let mut targets: Vec<(usize, String, bool, u64, Option<std::time::SystemTime>)> = Vec::new();
+    let enc = ar.enc;
     for i in 0..ar.len() {
         let Ok(f) = ar.by_index_raw(i) else {
             return ExtractResult::Failed(ZipManiaError::new(
@@ -49,9 +50,9 @@ pub fn extract_all(
                 "항목 헤더를 읽지 못했습니다.",
             ));
         };
-        let name = entry_name(&f);
+        let name = entry_name(&f, enc);
         if in_scope(&name, &opts.selected) {
-            targets.push((i, name, f.is_dir(), f.size()));
+            targets.push((i, name, f.is_dir(), f.size(), entry_mtime(&f)));
         }
     }
     let total: u64 = targets.iter().filter(|t| !t.2).map(|t| t.3).sum();
@@ -60,8 +61,10 @@ pub fn extract_all(
     // 미기록 항목 기록 필수, ok = 전부 풀림 → 앱이 그 값으로 [해제 후 원본 삭제] 수행
     let mut missing: Vec<MissingItem> = Vec::new();
     let mut last_parent: Option<std::path::PathBuf> = None;
+    // 폴더 시각 = 파일을 다 쓴 뒤 (D3.24)
+    let mut dir_times = crate::stamp::DirTimes::default();
 
-    for (index, name, is_dir, size) in targets {
+    for (index, name, is_dir, size, mtime) in targets {
         if canceled(&cancel) {
             return ExtractResult::canceled();
         }
@@ -90,6 +93,8 @@ pub fn extract_all(
                     MissingReason::CreateDir,
                     e.to_string(),
                 ));
+            } else if opts.keep_paths {
+                dir_times.push(&target, mtime);
             }
             continue;
         }
@@ -138,7 +143,7 @@ pub fn extract_all(
             }
         }
         // 기존 파일 truncate 금지, 임시 파일에 쓰고 전체 성공 시에만 이동
-        let (out, staged) = match crate::outfile::StagedFile::create(&target) {
+        let (out, mut staged) = match crate::outfile::StagedFile::create(&target) {
             Ok(v) => v,
             Err(e) => {
                 missing.push(MissingItem::detailed(
@@ -201,6 +206,7 @@ pub fn extract_all(
             continue;
         }
         // 전체 기록 후 이동, 이동 실패 시 원본 유지 → 실패로 기록
+        staged.set_mtime(mtime);
         if let Err(e) = staged.commit() {
             missing.push(MissingItem::detailed(
                 name.clone(),
@@ -211,6 +217,7 @@ pub fn extract_all(
         }
     }
 
+    dir_times.apply();
     on_progress(Progress::finished(total));
     ExtractResult::finish(missing)
 }

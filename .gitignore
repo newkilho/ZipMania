@@ -22,6 +22,9 @@ target
 
 # 내 맘
 *.bat
+# 맥 빌드 스크립트와 서명, 공증 값 - .bat 과 같은 결정(공유하지 않음)
+build_mac.sh
+build_mac.local.sh
 
 # 셸 확장 빌드 산출물, shellext 의 build.bat 이 Z: 배포 폴더로 옮긴다
 shellext/ZipManiaShell.dll

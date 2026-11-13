@@ -4,8 +4,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod amsi;
+#[cfg(windows)]
 mod assoc_icon;
+#[cfg(windows)]
 mod assoc_picker;
+/// macOS = 확장자별 기본 앱 선택 창 없음, 늘 실패(호출측이 폴백) (D3.22)
+#[cfg(not(windows))]
+mod assoc_picker {
+    pub fn show(_ext: &str, _anchor: (i32, i32)) -> bool {
+        false
+    }
+    pub fn finish() {}
+}
 mod cache;
 mod cli;
 mod cmdline;
@@ -17,6 +27,7 @@ mod fsdir;
 mod jobs;
 mod maintenance;
 mod models;
+#[cfg(windows)]
 mod msix;
 mod ops;
 mod paths;
@@ -49,17 +60,54 @@ fn main() {
     if let Some(code) = maintenance::run(&argv) {
         std::process::exit(code);
     }
+    // 맥 = 시스템 코드 페이지 없음 → UI 언어로 옛 이름 기본 인코딩 (D3.25)
+    #[cfg(target_os = "macos")]
+    {
+        use zipmania_archive::names::{set_fallback, NameEnc};
+        set_fallback(match update::language_from(&settings::load().language).as_str() {
+            "ko" => NameEnc::Cp949,
+            "ja" => NameEnc::ShiftJis,
+            "zh-Hans" => NameEnc::Gbk,
+            "zh-Hant" => NameEnc::Big5,
+            "ru" => NameEnc::Cp866,
+            "th" => NameEnc::Cp874,
+            _ => NameEnc::Cp437,
+        });
+    }
     // zm 경유 콘솔 명령도 같은 자리, 창이 뜨지 않음
     if let Some(code) = cmdline::run(&argv) {
         std::process::exit(code);
     }
 
     wnd::init_process();
+    // macOS Finder 열기, 서비스 = argv 가 아니라 앱 이벤트, 받은 인자를 명령줄과 같은 길로 (D3.22)
+    #[cfg(target_os = "macos")]
+    wnd::on_open_files(|args| {
+        let mut argv = vec![String::from("ZipMania")];
+        argv.extend(args);
+        cli::handle_startup(argv);
+    });
 
     // 셸에서 기능 창(압축/풀기)만 띄우려는 실행이면 메인 창을 숨긴 채 둔다
     let cli_mode = cli::is_function_launch(&argv);
-    let main_hwnd = screens::main::open_main(!cli_mode);
+    // macOS 인자 없는 실행 = Finder 열기, 서비스 이벤트가 곧 올 수 있음 → 메인 창은 잠시 뒤 보이는 창이 없을 때만 (D3.22)
+    #[cfg(target_os = "macos")]
+    let deferred = argv.len() <= 1;
+    #[cfg(not(target_os = "macos"))]
+    let deferred = false;
+    let main_hwnd = screens::main::open_main(!cli_mode && !deferred);
     // 실행마다 프로세스 하나, argv 는 곧바로 창으로(다른 인스턴스에 넘기지 않음) (D3.19)
+    #[cfg(target_os = "macos")]
+    if deferred {
+        wnd::run_later(400, move || {
+            if !wnd::all().iter().any(|w| w.is_visible()) {
+                cli::handle_startup(argv);
+            }
+        });
+    } else {
+        cli::handle_startup(argv);
+    }
+    #[cfg(not(target_os = "macos"))]
     cli::handle_startup(argv);
     // 업데이트 확인(앱 시작마다 1회), 백그라운드 스레드
     update::spawn(Some(main_hwnd.0 as isize));

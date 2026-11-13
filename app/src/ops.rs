@@ -241,8 +241,19 @@ pub fn list_archive(hwnd: isize, archive: String, password: Option<String>) {
                 session_pw_set(&archive, pw);
             }
         }
-        jobs::post(hwnd, JobEvent::Listed { archive, password, result });
+        // 옛 인코딩 이름이 있으면 지금 인코딩 id, 상태 표시줄 선택용 (D3.25)
+        let encoding = result
+            .is_ok()
+            .then(|| zipmania_archive::backend::name_encoding(&archive))
+            .flatten()
+            .map(|e| e.id().to_string());
+        jobs::post(hwnd, JobEvent::Listed { archive, password, encoding, result });
     });
+}
+
+/// 아카이브 이름 인코딩 사용자 선택, 이 프로세스의 모든 창이 같은 값 사용 (D3.25)
+pub fn set_name_encoding(archive: &str, id: &str) {
+    zipmania_archive::names::set_override(archive, zipmania_archive::names::NameEnc::from_id(id));
 }
 
 /// 무결성 테스트 작업 → job_id, 결과는 JobEvent::TestReport(항목별 CRC) 또는 Error, 개별 CRC 오류 = ok=false

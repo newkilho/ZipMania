@@ -7,8 +7,11 @@ use crate::settings::Settings;
 pub const MIN_W: i32 = 690;
 pub const MIN_H: i32 = 420;
 
-/// 메인 창 기본 크기(CSS px), 폭은 최소 폭과 같음
+/// 메인 창 기본 크기(CSS px), 폭 = Windows 최소 폭, macOS 압축 크기 열까지(트리 240 + 이름, 크기, 압축 484 + 여유) (D3.22)
+#[cfg(not(target_os = "macos"))]
 pub const DEF_W: i32 = MIN_W;
+#[cfg(target_os = "macos")]
+pub const DEF_W: i32 = 740;
 pub const DEF_H: i32 = 600;
 
 /// 마지막 비최대화 크기, width/height 의 0 = 아직 모름

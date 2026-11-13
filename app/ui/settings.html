@@ -13,7 +13,8 @@
       <nav class="cats" id="cats">
         <button class="cat on" data-cat="general">{{settings.catGeneral}}</button>
         <button class="cat" data-cat="extract">{{settings.catExtract}}</button>
-        <button class="cat" data-cat="fileAssoc">{{settings.catFileAssoc}}</button>
+        <!--@win--><button class="cat" data-cat="fileAssoc">{{settings.catFileAssoc}}</button><!--@/win-->
+        <button class="cat" data-cat="about">{{settings.catAbout}}</button>
       </nav>
       <div class="side-actions">
         <button class="btn" id="btn-reset">{{settings.reset}}</button>
@@ -29,17 +30,25 @@
       <div class="pane" data-pane="general">
         <div class="row">
           <span class="label">{{settings.theme}}</span>
-          <div class="segmented" id="theme">
-            <button class="seg" data-theme="system">{{settings.themeSystem}}</button>
-            <button class="seg" data-theme="light">{{settings.themeLight}}</button>
-            <button class="seg" data-theme="dark">{{settings.themeDark}}</button>
-          </div>
+          <select id="theme">
+            <option value="system">{{settings.themeSystem}}</option>
+            <option value="light">{{settings.themeLight}}</option>
+            <option value="dark">{{settings.themeDark}}</option>
+          </select>
         </div>
         <div class="row">
           <span class="label">{{settings.language}}</span>
           <select id="language">
             <option value="system">{{settings.languageSystem}}</option>
             <!--@lang-options-->
+          </select>
+        </div>
+        <!--@win-->
+        <div class="row">
+          <span class="label">{{settings.shellMenuStyle}}</span>
+          <select id="shell-menu-style">
+            <option value="flat">{{settings.shellMenuFlat}}</option>
+            <option value="cascade">{{settings.shellMenuCascade}}</option>
           </select>
         </div>
         <div class="item">
@@ -49,15 +58,29 @@
           </label>
           <p class="muted hint">{{settings.shellMenuHint}}</p>
         </div>
+        <!--@/win-->
       </div>
 
       <div class="pane hidden" data-pane="extract">
-        <label class="check"><input type="checkbox" id="x-subfolder"> {{settings.extractCreateSubfolder}}</label>
-        <label class="check"><input type="checkbox" id="x-delete"> {{settings.extractDeleteAfter}}</label>
-        <label class="check"><input type="checkbox" id="x-open"> {{settings.extractOpenFolder}}</label>
-        <label class="check"><input type="checkbox" id="x-close"> {{settings.extractAutoClose}}</label>
+        <label class="row">
+          <span class="label">{{settings.extractCreateSubfolder}}</span>
+          <input type="checkbox" id="x-subfolder">
+        </label>
+        <label class="row">
+          <span class="label">{{settings.extractDeleteAfter}}</span>
+          <input type="checkbox" id="x-delete">
+        </label>
+        <label class="row">
+          <span class="label">{{settings.extractOpenFolder}}</span>
+          <input type="checkbox" id="x-open">
+        </label>
+        <label class="row">
+          <span class="label">{{settings.extractAutoClose}}</span>
+          <input type="checkbox" id="x-close">
+        </label>
       </div>
 
+      <!--@win-->
       <div class="pane assoc hidden" data-pane="fileAssoc">
         <p class="desc">{{settings.assocDesc}}</p>
         <label class="check all"><input type="checkbox" id="assoc-all"> {{settings.assocSelectAll}}</label>
@@ -68,6 +91,30 @@
         <div>
           <button class="btn" id="btn-defaults">{{settings.assocOpenDefaults}}</button>
         </div>
+      </div>
+      <!--@/win-->
+
+      <div class="pane about hidden" data-pane="about">
+        <div class="app-id">
+          <img class="app-icon" src="app-icon.png" alt="">
+          <span class="app-name">{{app.name}}</span>
+        </div>
+        <div class="row">
+          <span class="label">{{settings.aboutVersion}}</span>
+          <span class="value" dir="ltr"><!--@version--></span>
+        </div>
+        <div class="row">
+          <span class="label">{{settings.aboutAuthor}}</span>
+          <span class="value">{{settings.aboutAuthorName}}</span>
+        </div>
+        <div class="row">
+          <span class="label">{{settings.aboutHomepage}}</span>
+          <span class="link" id="homepage" dir="ltr">https://kilho.net</span>
+        </div>
+        <div class="row">
+          <span class="label">{{settings.aboutLicenses}}</span>
+        </div>
+        <pre class="notices" dir="ltr"><!--@notices--></pre>
       </div>
 
       <div class="error hidden" id="error"></div>

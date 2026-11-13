@@ -16,8 +16,8 @@
   --icon-glyph: #ffffff;
   --scroll-thumb: #4a4a4a;
   --scroll-thumb-hover: #6a6a6a;
-  --window-border-active: #4a4a4a;
-  --window-border-inactive: #4a4a4a;
+  --window-border-active: #3a3a3a;
+  --window-border-inactive: #3a3a3a;
   --overlay-bg: rgb(0 0 0 / 45%);
   --dialog-shadow: 0 8px 30px rgb(0 0 0 / 30%);
   --toast-shadow: 0 10px 34px rgb(0 0 0 / 28%);
@@ -49,7 +49,7 @@
   --toolbar-padding: 6px 10px;
   --toolbar-btn-text: var(--text);
   --toolbar-btn-shadow: none;
-  --toolbar-btn-icon: var(--accent);
+  --toolbar-btn-icon: #c8c8c8;
   --toolbar-btn-icon-filter: none;
   --toolbar-btn-hover-bg: var(--btn-bg);
   --toolbar-btn-hover-border: var(--border);

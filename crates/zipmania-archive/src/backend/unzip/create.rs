@@ -439,6 +439,7 @@ pub fn do_edit(
     // 새 이름이 기존 것을 밀어냄(같은 이름 중복 방지)
     let incoming: Vec<String> = new_items.iter().map(|i| i.name.replace('\\', "/")).collect();
 
+    let enc = ar.enc;
     for i in 0..ar.len() {
         if canceled(&cancel) {
             let _ = zw.finish();
@@ -453,7 +454,7 @@ pub fn do_edit(
                 return CreateResult::Failed(super::map_err(e, false));
             }
         };
-        let name = entry_name(&f);
+        let name = entry_name(&f, enc);
         if is_removed(&name) || incoming.contains(&name) {
             continue;
         }

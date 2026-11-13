@@ -25,7 +25,7 @@ pub fn collect(inputs: &[String]) -> (Vec<InputItem>, Vec<MissingItem>) {
         let p = Path::new(input);
         let base = p
             .file_name()
-            .map(|n| n.to_string_lossy().to_string())
+            .map(|n| entry_name(n.to_string_lossy().to_string()))
             .unwrap_or_default();
         // 이름 못 뽑는 입력(드라이브 루트 C:\, ..), 조용히 넘기면 결과가 ok → 원본 삭제 허용
         if base.is_empty() {
@@ -50,6 +50,17 @@ pub fn collect(inputs: &[String]) -> (Vec<InputItem>, Vec<MissingItem>) {
         }
     }
     (items, skipped)
+}
+
+/// 항목 이름 정규화, macOS = NFC, 원본 경로(source)는 그대로 (D3.22)
+fn entry_name(name: String) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        use unicode_normalization::UnicodeNormalization;
+        name.nfc().collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    name
 }
 
 fn add_dir(items: &mut Vec<InputItem>, dir: &Path, rel: &str, skipped: &mut Vec<MissingItem>) {
@@ -77,7 +88,7 @@ fn add_dir(items: &mut Vec<InputItem>, dir: &Path, rel: &str, skipped: &mut Vec<
             }
         };
         let child = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
+        let name = entry_name(entry.file_name().to_string_lossy().to_string());
         let child_rel = format!("{rel}{sep}{name}");
 
         let meta = match std::fs::symlink_metadata(&child) {
@@ -110,3 +121,24 @@ fn add_dir(items: &mut Vec<InputItem>, dir: &Path, rel: &str, skipped: &mut Vec<
     }
 }
 
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::collect;
+
+    #[test]
+    fn 맥은_항목_이름을_nfc_로_적는다() {
+        let root = std::env::temp_dir().join(format!("zm-nfc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // NFD 한글 = 자모 낱자 연속, APFS 는 그대로 보존
+        let dir = root.join("\u{1112}\u{1161}\u{11ab}");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("\u{1100}\u{1173}\u{11af}.txt"), b"x").unwrap();
+        let (items, skipped) = collect(&[dir.to_string_lossy().into_owned()]);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(skipped.is_empty());
+        let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["\u{d55c}", "\u{d55c}/\u{ae00}.txt"]);
+        assert!(items[1].source.as_ref().unwrap().to_string_lossy().contains('\u{1100}'));
+    }
+}

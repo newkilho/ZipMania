@@ -5,7 +5,7 @@
 //! 미담당분(분할 볼륨 .z01, 손상 복구, 미지원 압축 방식) → Unzip 자기 필드의 폴백으로 위임
 //! 판정은 open 한 곳에서만, super::Router 에 폴백 추가 금지
 //!
-//! 이름 읽기 = entry_name 전용, 크레이트 name() 은 CP949 를 CP437 로 오독
+//! 이름 읽기 = entry_name 전용, 크레이트 name() 은 UTF-8 표시 없는 이름을 CP437 로만 읽음 (D3.25)
 
 pub mod bigfile;
 pub mod create;
@@ -34,8 +34,24 @@ use super::{
     Progress, ProgressFn,
 };
 
-/// 열린 zip 아카이브(디스크 파일 기반)
-pub type Archive = zip::ZipArchive<BufReader<File>>;
+/// 열린 zip 아카이브(디스크 파일 기반) + UTF-8 표시 없는 이름의 인코딩
+pub struct Archive {
+    inner: zip::ZipArchive<BufReader<File>>,
+    pub enc: crate::names::NameEnc,
+}
+
+impl std::ops::Deref for Archive {
+    type Target = zip::ZipArchive<BufReader<File>>;
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::ops::DerefMut for Archive {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
+}
 
 /// ZIP 직접 처리 백엔드
 pub struct Unzip {
@@ -90,31 +106,81 @@ pub fn open(archive: &str) -> Result<Opened, ZipManiaError> {
 
     // 디코드 불가 방식 1개라도 있으면 전체 위임(절반만 풀지 않음)
     // 미컴파일 방식(zstd) = 크레이트가 Unsupported(id) 반환
+    // 같은 순회에서 UTF-8 표시 없는 이름 수집 → 인코딩 판별 (D3.25)
+    let mut legacy: Vec<Vec<u8>> = Vec::new();
     for i in 0..ar.len() {
         let Ok(f) = ar.by_index_raw(i) else {
             return Ok(Opened::Delegate("항목 헤더를 읽지 못했습니다".into()));
         };
+        if is_legacy_name(&f) {
+            legacy.push(f.name_raw().to_vec());
+        }
         #[allow(deprecated)]
         if let CompressionMethod::Unsupported(id) = f.compression() {
             return Ok(Opened::Delegate(format!("지원하지 않는 압축 방식({id})")));
         }
     }
-    Ok(Opened::Mine(Box::new(ar)))
+    let enc = crate::names::override_for(archive)
+        .or_else(|| crate::names::detect(legacy.iter().map(|v| v.as_slice())))
+        .unwrap_or_else(crate::names::fallback);
+    Ok(Opened::Mine(Box::new(Archive { inner: ar, enc })))
 }
 
-/// 항목 이름, UTF-8 플래그 없으면 CP949 디코드
-/// 플래그 유무 판정 = name() == name_raw()(크레이트가 플래그 미노출)
-pub fn entry_name<R: Read>(f: &ZipFile<'_, R>) -> String {
+/// UTF-8 표시도 유니코드 경로 필드도 없는 이름인가
+/// 표시 유무 = name() == name_raw()(크레이트가 플래그 미노출), 유니코드 경로(0x7075) = name() 이 CP437 해석과 다름
+fn is_legacy_name<R: Read>(f: &ZipFile<'_, R>) -> bool {
     let raw = f.name_raw();
-    let s = if f.name().as_bytes() == raw {
-        f.name().replace('\\', "/")
+    f.name().as_bytes() != raw && f.name() == crate::names::NameEnc::Cp437.decode(raw)
+}
+
+/// 아카이브 이름 인코딩 조회, 화면의 인코딩 선택용, 옛 이름 없음 = None
+pub fn name_encoding(archive: &str) -> Option<crate::names::NameEnc> {
+    let file = File::open(archive).ok()?;
+    let mut ar = zip::ZipArchive::new(BufReader::new(file)).ok()?;
+    let mut legacy: Vec<Vec<u8>> = Vec::new();
+    for i in 0..ar.len() {
+        let f = ar.by_index_raw(i).ok()?;
+        if is_legacy_name(&f) && !f.name_raw().is_ascii() {
+            legacy.push(f.name_raw().to_vec());
+        }
+    }
+    if legacy.is_empty() {
+        return None;
+    }
+    crate::names::override_for(archive).or_else(|| crate::names::detect(legacy.iter().map(|v| v.as_slice())))
+}
+
+/// 항목 이름, 옛 이름 = 아카이브 인코딩(enc)으로 디코드
+pub fn entry_name<R: Read>(f: &ZipFile<'_, R>, enc: crate::names::NameEnc) -> String {
+    let s = if is_legacy_name(f) {
+        enc.decode(f.name_raw()).replace('\\', "/")
     } else {
-        let (text, _, _) = encoding_rs::EUC_KR.decode(raw);
-        text.replace('\\', "/")
+        f.name().replace('\\', "/")
     };
     // zip = src/, 7z.dll = src, 7z 표기로 통일
     // 선택 해제, 충돌 검사, 중첩 뷰어가 UI 경로와 문자열 비교 → 갈라지면 폴더 선택이 안 풀림
     s.trim_end_matches('/').to_string()
+}
+
+/// 해제용 원본 수정 시각, NTFS(0x000A) → 확장 시각(0x5455) → DOS 시각(로컬) 순 (D3.24)
+pub fn entry_mtime<R: Read>(f: &ZipFile<'_, R>) -> Option<std::time::SystemTime> {
+    use zip::extra_fields::ExtraField;
+    for x in f.extra_data_fields() {
+        if let ExtraField::Ntfs(n) = x {
+            if let Some(t) = crate::stamp::from_filetime(n.mtime() as i64) {
+                return Some(t);
+            }
+        }
+    }
+    for x in f.extra_data_fields() {
+        if let ExtraField::ExtendedTimestamp(e) = x {
+            if let Some(t) = e.mod_time().and_then(|s| crate::stamp::from_unix(i64::from(s))) {
+                return Some(t);
+            }
+        }
+    }
+    let d = f.last_modified()?;
+    crate::stamp::from_local(i32::from(d.year()), d.month(), d.day(), d.hour(), d.minute(), d.second())
 }
 
 /// zip MS-DOS 시각 → 목록 표시용 문자열, 없으면 빈 문자열
@@ -134,10 +200,10 @@ fn entry_modified<R: Read>(f: &ZipFile<'_, R>) -> String {
 }
 
 /// 목록 항목 1개 정규화
-fn to_entry<R: Read>(f: &ZipFile<'_, R>) -> ArchiveEntry {
+fn to_entry<R: Read>(f: &ZipFile<'_, R>, enc: crate::names::NameEnc) -> ArchiveEntry {
     let is_dir = f.is_dir();
     ArchiveEntry {
-        path: entry_name(f),
+        path: entry_name(f, enc),
         size: f.size(),
         packed_size: f.compressed_size(),
         modified: entry_modified(f),
@@ -221,9 +287,10 @@ fn read_all<R: Read>(f: &mut R, limit: u64) -> Result<Vec<u8>, ZipManiaError> {
 /// 내부 경로 → 인덱스, 구분자, 대소문자 그대로 비교
 fn index_of(ar: &mut Archive, inner_path: &str) -> Result<usize, ZipManiaError> {
     let want = inner_path.replace('\\', "/");
+    let enc = ar.enc;
     for i in 0..ar.len() {
         let Ok(f) = ar.by_index_raw(i) else { continue };
-        if !f.is_dir() && entry_name(&f) == want {
+        if !f.is_dir() && entry_name(&f, enc) == want {
             return Ok(i);
         }
     }
@@ -262,10 +329,11 @@ impl ArchiveBackend for Unzip {
             Opened::Delegate(why) => return self.fb(&why)?.list(archive, password),
         };
         let mut out = Vec::with_capacity(ar.len());
+        let enc = ar.enc;
         for i in 0..ar.len() {
             // 목록은 해제 없이 읽힘 — 이름, 크기는 헤더에 있음
             let f = ar.by_index_raw(i).map_err(|e| map_err(e, false))?;
-            out.push(to_entry(&f));
+            out.push(to_entry(&f, enc));
         }
         Ok(out)
     }
@@ -359,6 +427,7 @@ impl ArchiveBackend for Unzip {
         }
         let mut done = 0u64;
         let mut out = Vec::with_capacity(ar.len());
+        let enc = ar.enc;
 
         for i in 0..ar.len() {
             if canceled(&cancel) {
@@ -366,7 +435,7 @@ impl ArchiveBackend for Unzip {
             }
             let (name, is_dir, expected, encrypted) = {
                 let f = ar.by_index_raw(i).map_err(|e| map_err(e, false))?;
-                (entry_name(&f), f.is_dir(), f.crc32(), f.encrypted())
+                (entry_name(&f, enc), f.is_dir(), f.crc32(), f.encrypted())
             };
             // AES(AE-2) CRC 0 = 없음, 값 0 아님, 그대로 비교하면 정상 AES-256 zip 이 전부 손상 판정(실측)
             // 암호화 항목에만 적용 — 평문의 0 은 진짜 CRC 일 수 있음
@@ -458,6 +527,7 @@ impl ArchiveBackend for Unzip {
         };
 
         let count = ar.len();
+        let enc = ar.enc;
         let mut out = Vec::with_capacity(count);
         for i in 0..count {
             if canceled(&cancel) {
@@ -465,7 +535,7 @@ impl ArchiveBackend for Unzip {
             }
             let (name, is_dir, size) = {
                 let f = ar.by_index_raw(i).map_err(|e| map_err(e, false))?;
-                (entry_name(&f), f.is_dir(), f.size())
+                (entry_name(&f, enc), f.is_dir(), f.size())
             };
             if is_dir {
                 continue;
@@ -562,7 +632,7 @@ impl ArchiveBackend for Unzip {
         let mut f = open_entry(&mut ar, idx, password)?;
         // 대상 truncate 금지, File::create 사용 시 기존 파일이 즉시 잘림
         // 전체 해제와 같은 crate::outfile::StagedFile 로 옆에 쓰고 완료 후 이동
-        let (out, staged) = crate::outfile::StagedFile::create(dest_file).map_err(|e| {
+        let (out, mut staged) = crate::outfile::StagedFile::create(dest_file).map_err(|e| {
             ZipManiaError::new("io_error", format!("파일을 만들지 못했습니다: {e}"))
         })?;
         let mut out = std::io::BufWriter::new(out);
@@ -573,6 +643,7 @@ impl ArchiveBackend for Unzip {
             .map_err(|e| ZipManiaError::new("io_error", format!("파일을 쓰지 못했습니다: {e}")))?;
         // 핸들 닫고 이동, Windows 는 열린 파일 rename 불가
         drop(out);
+        staged.set_mtime(entry_mtime(&f));
         staged.commit()
     }
 

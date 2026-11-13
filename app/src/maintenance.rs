@@ -1,17 +1,29 @@
-//! 설치/제거 훅 headless 진입점(/inst, /uninst), Tauri 전에 창 없이 레지스트리만 처리
+//! 설치/제거 훅 headless 진입점(/inst, /uninst, /close), 창 없이 처리 후 종료
 //! 스위치 이름은 ZipMania.iss 와 동일 필요(아래 테스트가 대조)
+//! /uninst, /close = 떠 있는 다른 ZipMania 프로세스를 창 닫기로 끝내고 기다림, /close 는 등록을 건드리지 않음 (D3.23, I2)
 //! 셸 확장 = 항상 등록, 파일 연결 = file_assoc_initialized 거짓일 때만 DEFAULT_ASSOC_EXTS (D4, I2)
 
+#[cfg(windows)]
 use std::path::PathBuf;
 
-/// argv 의 유지보수 스위치, Some(true)=등록, Some(false)=해제, None=일반 실행
+/// 유지보수 스위치, Inst = 등록, Uninst = 종료 대기 + 해제, Close = 종료 대기만
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Switch {
+    Inst,
+    Uninst,
+    Close,
+}
+
+/// argv 의 유지보수 스위치, None = 일반 실행
 /// run 과 분리 = 부작용 없이 시험하기 위함
-fn switch_of(argv: &[String]) -> Option<bool> {
+fn switch_of(argv: &[String]) -> Option<Switch> {
     argv.iter().skip(1).find_map(|a| {
         if a.eq_ignore_ascii_case("/inst") {
-            Some(true)
+            Some(Switch::Inst)
         } else if a.eq_ignore_ascii_case("/uninst") {
-            Some(false)
+            Some(Switch::Uninst)
+        } else if a.eq_ignore_ascii_case("/close") {
+            Some(Switch::Close)
         } else {
             None
         }
@@ -20,8 +32,14 @@ fn switch_of(argv: &[String]) -> Option<bool> {
 
 /// 유지보수 스위치가 있으면 처리 후 종료 코드 반환, 없으면 None
 pub fn run(argv: &[String]) -> Option<i32> {
-    let register = switch_of(argv)?;
-    Some(match apply(register) {
+    let sw = switch_of(argv)?;
+    if sw != Switch::Inst {
+        close_running();
+    }
+    if sw == Switch::Close {
+        return Some(0);
+    }
+    Some(match apply(sw == Switch::Inst) {
         Ok(()) => 0,
         Err(e) => {
             // 설치의 실패 표시 금지, 등록은 앱 시작 시 재시도
@@ -87,6 +105,66 @@ fn apply(_register: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// 다른 ZipMania 프로세스의 ZipMania* 창에 WM_CLOSE(사용자 닫기와 같은 길) → 같은 exe 이름 프로세스 종료를 10초까지 대기
+/// 남은 것은 설치기의 taskkill 몫 (D3.23, I2)
+#[cfg(windows)]
+fn close_running() {
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
+    };
+
+    unsafe extern "system" fn post_close(h: HWND, lp: LPARAM) -> windows::core::BOOL {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid != lp.0 as u32 {
+            let mut cls = [0u16; 32];
+            let n = GetClassNameW(h, &mut cls) as usize;
+            if String::from_utf16_lossy(&cls[..n]).starts_with("ZipMania") {
+                let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+        true.into()
+    }
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let me = std::process::id();
+    let Some(name) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+    else {
+        return;
+    };
+    // SAFETY: 창 열거 + 메시지 넣기, 스냅숏의 프로세스 종료 대기만, 핸들은 모두 닫음
+    unsafe {
+        let _ = EnumWindows(Some(post_close), LPARAM(me as isize));
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut pids = Vec::new();
+        let mut more = Process32FirstW(snap, &mut e).is_ok();
+        while more {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            if e.th32ProcessID != me && String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case(&name) {
+                pids.push(e.th32ProcessID);
+            }
+            more = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+        for pid in pids {
+            if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+                let left = deadline.saturating_duration_since(std::time::Instant::now()).as_millis() as u32;
+                let _ = WaitForSingleObject(h, left);
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn close_running() {}
+
 /// 셸 확장 DLL = exe 와 같은 폴더에 평면 배치(포터블, 설치형 동일)
 #[cfg(windows)]
 fn root_dir() -> PathBuf {
@@ -96,6 +174,7 @@ fn root_dir() -> PathBuf {
         .unwrap_or_default()
 }
 
+#[cfg(windows)]
 fn dll_path() -> String {
     root_dir()
         .join(crate::shell_reg::SHELLEXT_DIR)
@@ -157,19 +236,22 @@ mod tests {
             let argv = vec!["ZipMania.exe".to_string(), sw.clone()];
             assert!(
                 super::switch_of(&argv).is_some(),
-                ".iss 는 {sw} 를 넘기는데 maintenance 가 모르는 스위치다 (아는 것: /inst, /uninst)"
+                ".iss 는 {sw} 를 넘기는데 maintenance 가 모르는 스위치다 (아는 것: /inst, /uninst, /close)"
             );
         }
         // 등록/해제 둘 다 호출 필요(한쪽만 남으면 제거 시 흔적 잔존)
         assert!(found.iter().any(|s| s == "/inst"), "설치 등록 호출이 없다: {found:?}");
         assert!(found.iter().any(|s| s == "/uninst"), "제거 해제 호출이 없다: {found:?}");
+        // 설치 전 종료는 등록을 지우지 않는 /close (D3.23)
+        assert!(found.iter().any(|s| s == "/close"), "설치 전 종료 호출이 없다: {found:?}");
     }
 
     #[test]
     fn 스위치_해석() {
         let mk = |s: &str| vec!["ZipMania.exe".to_string(), s.to_string()];
-        assert_eq!(super::switch_of(&mk("/inst")), Some(true));
-        assert_eq!(super::switch_of(&mk("/UNINST")), Some(false)); // 대소문자 무시
+        assert_eq!(super::switch_of(&mk("/inst")), Some(super::Switch::Inst));
+        assert_eq!(super::switch_of(&mk("/UNINST")), Some(super::Switch::Uninst)); // 대소문자 무시
+        assert_eq!(super::switch_of(&mk("/close")), Some(super::Switch::Close));
         assert_eq!(super::switch_of(&mk("--register")), None); // 옛 이름은 더 이상 받지 않는다
         assert_eq!(super::switch_of(&mk("a.zip")), None);
     }

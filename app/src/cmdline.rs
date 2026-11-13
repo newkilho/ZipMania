@@ -674,20 +674,21 @@ fn top_level_count(entries: &[zipmania_archive::ArchiveEntry]) -> usize {
     tops.len()
 }
 
-/// GUI 모드 오류, 콘솔이 없으므로 메시지 박스(영어), 비-Windows 는 stderr
+/// GUI 모드 오류, 콘솔이 없으므로 오류 창(영어, 공용 klib_dialog) (D3.23)
 pub fn gui_error(msg: &str) {
-    #[cfg(windows)]
-    {
-        use windows::core::HSTRING;
-        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
-        let text = HSTRING::from(msg);
-        let title = HSTRING::from("ZipMania");
-        unsafe {
-            let _ = MessageBoxW(None, &text, &title, MB_OK | MB_ICONERROR);
-        }
+    let m = klib_dialog::Message {
+        title: "ZipMania",
+        text: msg,
+        icon: klib_dialog::Icon::Error,
+        buttons: klib_dialog::Buttons::Ok,
+        default_no: false,
+        parent: None,
+        stay_on_top: false,
+        foreground: true,
+    };
+    if klib_dialog::message(&m).is_err() {
+        eprintln!("ZipMania: {msg}");
     }
-    #[cfg(not(windows))]
-    eprintln!("ZipMania: {msg}");
 }
 
 /// ZipMania.exe 직접 실행의 동사 → 창, a c = 압축 창 자동 시작, x e bx = 해제 창 자동 시작, l t = 메인 창에 열기
@@ -1071,7 +1072,10 @@ mod tests {
 
     #[test]
     fn 아카이브_이름_폴더() {
+        #[cfg(windows)]
         assert_eq!(archive_stem("D:\\x\\backup.7z"), "backup");
+        #[cfg(not(windows))]
+        assert_eq!(archive_stem("/x/backup.7z"), "backup");
         assert_eq!(archive_stem("backup.7z.001"), "backup");
         assert_eq!(archive_stem("src.tar.gz"), "src");
         assert_eq!(archive_stem("v1.2.zip"), "v1.2");
