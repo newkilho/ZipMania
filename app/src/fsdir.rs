@@ -264,16 +264,43 @@ pub fn plan_each_compress(inputs: &[String], format: &str) -> Vec<crate::models:
     out
 }
 
-/// 파일을 기본 연결 프로그램으로 열기
-pub fn run_default(path: &Path) -> Result<(), String> {
+/// 파일을 기본 연결 프로그램으로 열기, owner = UAC 와 연결 선택 창의 부모, 워커 스레드에서 부른다
+/// explorer 경유 금지, 실행된 창이 앞으로 못 나온다(D3.28)
+#[cfg_attr(not(windows), allow(unused_variables))]
+pub fn run_default(path: &Path, owner: isize) -> Result<(), String> {
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        std::process::Command::new("explorer")
-            .raw_arg(format!("\"{}\"", path.display()))
-            .spawn()
-            .map_err(|e| format!("파일을 실행하지 못했습니다: {e}"))?;
-        Ok(())
+    unsafe {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
+        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+        use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
+        use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
+
+        let wide = |p: &Path| p.as_os_str().encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let file = wide(path);
+        let dir = path.parent().map(wide);
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let mut sei = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC,
+            hwnd: HWND(owner as *mut core::ffi::c_void),
+            lpFile: PCWSTR(file.as_ptr()),
+            lpDirectory: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        let r = ShellExecuteExW(&mut sei);
+        if com {
+            CoUninitialize();
+        }
+        match r {
+            Ok(()) => Ok(()),
+            // UAC [아니요] = 사용자 선택, 오류 아님
+            Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => Ok(()),
+            Err(e) => Err(format!("파일을 실행하지 못했습니다: {e}")),
+        }
     }
     #[cfg(not(windows))]
     {

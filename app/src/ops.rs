@@ -385,12 +385,12 @@ pub fn read_preview(hwnd: isize, archive: String, inner: String) {
 /// 푼 것이 아카이브면 실행하지 않고 Some(경로), 이미 풀린 항목은 재사용, password = 암호 재질의 값
 pub fn open_entry(hwnd: isize, archive: String, inner: String, password: Option<String>) {
     std::thread::spawn(move || {
-        let result = open_entry_inner(&archive, &inner, password).map_err(fault);
+        let result = open_entry_inner(hwnd, &archive, &inner, password).map_err(fault);
         jobs::post(hwnd, JobEvent::EntryReady { archive, inner, result });
     });
 }
 
-fn open_entry_inner(archive: &str, inner: &str, password: Option<String>) -> Result<Option<String>, ZipManiaError> {
+fn open_entry_inner(hwnd: isize, archive: &str, inner: &str, password: Option<String>) -> Result<Option<String>, ZipManiaError> {
     let password = password.or_else(|| session_pw_get(archive));
     let base = crate::cache::archive_temp_dir(archive);
     let Some(dest_file) = crate::cache::inner_dest_path(&base, inner) else {
@@ -412,6 +412,6 @@ fn open_entry_inner(archive: &str, inner: &str, password: Option<String>) -> Res
     if zipmania_archive::is_archive_path(&dest) {
         return Ok(Some(dest));
     }
-    crate::fsdir::run_default(&dest_file).map_err(|m| ZipManiaError::new("io_error", m))?;
+    crate::fsdir::run_default(&dest_file, hwnd).map_err(|m| ZipManiaError::new("io_error", m))?;
     Ok(None)
 }
