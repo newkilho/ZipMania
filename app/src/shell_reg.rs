@@ -2,7 +2,7 @@
 //! 자리 = *\ShellEx\ContextMenuHandlers\ZipMania, Directory\ShellEx\… CLSID 는 ZipManiaShell.cpp 와 동일(D3.7)
 //! 등록 판정 = CLSID InprocServer32 + 핸들러 키 2개 + DLL 파일 실재, 셋 모두
 //! 메뉴 등록 = sync_all 한 곳, Win11 은 스파스 MSIX + 클래식 HKCU 둘 다(기본 메뉴 = 패키지, 레거시 메뉴 = 클래식), 그 아래는 클래식만
-//! 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 등록을 읽지 않음, HKLM = 설치기 [Registry] (D3.7)
+//! HKCU 만으로는 메뉴가 안 뜨는 PC 가 있음, HKLM = 설치기 [Registry] + 앱도 매번 시도 (D3.7)
 
 
 /// 컨텍스트 메뉴 핸들러 CLSID — ZipManiaShell.cpp 의 상수와 반드시 일치
@@ -170,28 +170,20 @@ pub fn is_registered() -> bool {
 }
 
 /// 설정에 맞춰 등록 동기화(dll = 셸 확장 절대경로)
-/// 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 등록을 읽지 않음, HKLM 은 설치기가 쓴다 (D3.7)
+/// HKCU, HKLM 둘 다 시도, HKLM 은 권한이 없으면 실패를 무시(반디집과 같은 방식) (D3.7)
 #[cfg(windows)]
 pub fn sync(enabled: bool, dll: &str) {
-    if !enabled {
-        // HKLM = 승격 앱이면 함께, 비승격은 못 지우므로 보지 않음
-        if imp::has_traces(HKEY_CURRENT_USER)
-            || (crate::msix::shell_elevated() && imp::has_traces(HKEY_LOCAL_MACHINE))
-        {
-            let _ = unregister();
+    let mut changed = false;
+    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        if enabled {
+            if !imp::is_registered(hive) || imp::registered_dll(hive).as_deref() != Some(dll) {
+                changed |= imp::register(hive, dll).is_ok();
+            }
+        } else if imp::has_traces(hive) {
+            // 못 지운 HKLM(비승격) = 그대로, 메뉴는 DLL 이 설정을 보고 비움
+            let _ = imp::unregister(hive);
+            changed |= !imp::has_traces(hive);
         }
-        return;
-    }
-
-    let need = !imp::is_registered(HKEY_CURRENT_USER)
-        || imp::registered_dll(HKEY_CURRENT_USER).as_deref() != Some(dll);
-    let mut changed = need && imp::register(HKEY_CURRENT_USER, dll).is_ok();
-    // HKLM = 설치기 [Registry] 몫, 승격 앱이면 여기서도 복구(비승격은 쓰기 실패로 그대로)
-    if crate::msix::shell_elevated()
-        && (!imp::is_registered(HKEY_LOCAL_MACHINE)
-            || imp::registered_dll(HKEY_LOCAL_MACHINE).as_deref() != Some(dll))
-    {
-        changed |= imp::register(HKEY_LOCAL_MACHINE, dll).is_ok();
     }
     if changed {
         imp::notify_shell();
@@ -233,7 +225,7 @@ pub fn sync_all(_enabled: bool, _root: &std::path::Path, _dll: &str, _force: boo
 #[cfg(all(test, windows))]
 mod reg_tests {
     use super::*;
-    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use winreg::RegKey;
 
     struct Restore(Option<String>);
@@ -241,6 +233,11 @@ mod reg_tests {
     impl Drop for Restore {
         fn drop(&mut self) {
             let _ = imp::unregister(HKEY_CURRENT_USER);
+            // 승격 실행이면 sync 가 HKLM 에도 테스트 경로를 씀, 그것만 제거
+            let me = std::env::current_exe().unwrap().to_string_lossy().to_string();
+            if imp::registered_dll(HKEY_LOCAL_MACHINE).as_deref() == Some(me.as_str()) {
+                let _ = imp::unregister(HKEY_LOCAL_MACHINE);
+            }
             if let Some(dll) = self.0.take() {
                 let _ = imp::register(HKEY_CURRENT_USER, &dll);
             }
