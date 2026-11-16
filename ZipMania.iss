@@ -98,6 +98,14 @@ ko.RestartingExplorer=탐색기가 셸 확장을 사용 중입니다. 잠시 다
 [Icons]
 Name: {group}\{cm:MyAppName}; Filename: {app}\{#MyAppName}.exe
 
+[Registry]
+; 우클릭 핸들러 키의 HKLM 사본, CLSID 는 앱이 /inst 로 HKCU 에만 쓴다(반디집과 같은 형태)
+; 승격 탐색기(UAC 해제, 내장 Administrator)는 HKCU 핸들러 키를 읽지 않는다
+; 앱이 통합을 끄면 HKCU CLSID 가 사라져 이 키만으로는 메뉴가 뜨지 않는다
+; CLSID 는 app\src\shell_reg.rs 의 CLSID_MENU, 중괄호는 {{ 로 이스케이프
+Root: "HKLM"; Subkey: "Software\Classes\*\ShellEx\ContextMenuHandlers\ZipMania"; ValueType: string; ValueName: ""; ValueData: "{{02BEA257-B0A9-4B99-9A99-F3F61885D771}"; Flags: uninsdeletekey
+Root: "HKLM"; Subkey: "Software\Classes\Directory\ShellEx\ContextMenuHandlers\ZipMania"; ValueType: string; ValueName: ""; ValueData: "{{02BEA257-B0A9-4B99-9A99-F3F61885D771}"; Flags: uninsdeletekey
+
 [Run]
 Filename: "{app}\{#MyAppName}.exe"; Parameters: "/inst"; \
   StatusMsg: "{cm:RegisteringShell}"; Flags: runasoriginaluser runhidden waituntilterminated

@@ -1,8 +1,8 @@
-//! 탐색기 우클릭 통합 등록, IContextMenu 셸 확장(ZipManiaShell.dll, CLSID 1개) → HKCU, 승격 셸이면 HKLM 도
+//! 탐색기 우클릭 통합 등록, IContextMenu 셸 확장(ZipManiaShell.dll, CLSID 1개) → HKCU, 핸들러 키는 HKLM 에도
 //! 자리 = *\ShellEx\ContextMenuHandlers\ZipMania, Directory\ShellEx\… CLSID 는 ZipManiaShell.cpp 와 동일(D3.7)
 //! 등록 판정 = CLSID InprocServer32 + 핸들러 키 2개 + DLL 파일 실재, 셋 모두
 //! 메뉴 등록 = sync_all 한 곳, Win11 은 스파스 MSIX + 클래식 HKCU 둘 다(기본 메뉴 = 패키지, 레거시 메뉴 = 클래식), 그 아래는 클래식만
-//! 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 핸들러를 읽지 않으므로 클래식을 HKLM 에도 (D3.7)
+//! 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 핸들러 키를 읽지 않음, HKLM 핸들러 키 = 설치기 [Registry] (D3.7)
 
 
 /// 컨텍스트 메뉴 핸들러 CLSID — ZipManiaShell.cpp 의 상수와 반드시 일치
@@ -44,9 +44,12 @@ mod imp {
         let _ = RegKey::predef(hive).delete_subkey_all(rel);
     }
 
-    /// 현재 exe 와 DLL 경로로 hive(HKCU 또는 HKLM)에 등록
+    /// HKCU = CLSID + 핸들러 키, HKLM = 핸들러 키만(CLSID 는 HKCU 하나, 반디집과 같은 형태) (D3.7)
     pub fn register(hive: HKEY, dll: &str) -> io::Result<()> {
         let root = RegKey::predef(hive);
+        if hive != HKEY_CURRENT_USER {
+            return link_handlers(&root);
+        }
 
         // DLL 이 실행할 exe 경로 기록(DLL 과 exe 폴더가 달라도 동작), DLL 은 HKCU 에서 읽는다
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -61,12 +64,15 @@ mod imp {
         inproc.set_value("", &dll)?;
         inproc.set_value("ThreadingModel", &"Apartment")?;
 
-        // 컨텍스트 메뉴 핸들러 연결(모든 파일 + 폴더), (기본값 = CLSID)
+        link_handlers(&root)
+    }
+
+    // 컨텍스트 메뉴 핸들러 연결(모든 파일 + 폴더), (기본값 = CLSID)
+    fn link_handlers(root: &RegKey) -> io::Result<()> {
         for rel in handler_targets() {
             let (h, _) = root.create_subkey(&rel)?;
             h.set_value("", &CLSID_MENU)?;
         }
-
         Ok(())
     }
 
@@ -95,7 +101,7 @@ mod imp {
     }
 
     // 핸들러 키 2개가 모두 우리 CLSID 를 가리키는지
-    fn handlers_linked(hive: HKEY) -> bool {
+    pub fn handlers_linked(hive: HKEY) -> bool {
         let root = RegKey::predef(hive);
         handler_targets().iter().all(|rel| {
             root.open_subkey_with_flags(rel, KEY_READ)
@@ -152,7 +158,7 @@ pub fn register(dll: &str) -> std::io::Result<()> {
     r
 }
 
-/// 탐색기 통합 등록 제거, HKCU 와 HKLM 둘 다(HKLM 은 권한이 없으면 남음)
+/// 탐색기 통합 등록 제거, HKCU 와 HKLM 둘 다(HKLM 은 권한이 없으면 남음, CLSID 가 없어 메뉴는 안 뜸)
 #[cfg(windows)]
 pub fn unregister() -> std::io::Result<()> {
     let r = imp::unregister(HKEY_CURRENT_USER);
@@ -170,29 +176,25 @@ pub fn is_registered() -> bool {
 }
 
 /// 설정에 맞춰 등록 동기화(dll = 셸 확장 절대경로)
-/// 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 셸 확장을 로드하지 않으므로 HKLM 에도 등록 (D3.7)
+/// 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 핸들러 키를 읽지 않음, HKLM 핸들러 키는 설치기가 쓴다 (D3.7)
 #[cfg(windows)]
 pub fn sync(enabled: bool, dll: &str) {
     if !enabled {
-        if imp::has_traces(HKEY_CURRENT_USER) || imp::has_traces(HKEY_LOCAL_MACHINE) {
+        // HKLM = 승격 앱이면 함께, 비승격은 못 지우므로 보지 않음
+        if imp::has_traces(HKEY_CURRENT_USER)
+            || (crate::msix::shell_elevated() && imp::has_traces(HKEY_LOCAL_MACHINE))
+        {
             let _ = unregister();
         }
         return;
     }
 
-    let need = |hive| !imp::is_registered(hive) || imp::registered_dll(hive).as_deref() != Some(dll);
-    let mut changed = false;
-    if need(HKEY_CURRENT_USER) {
-        changed |= imp::register(HKEY_CURRENT_USER, dll).is_ok();
-    }
-    if crate::msix::shell_elevated() {
-        // HKLM 쓰기 실패(비승격) = 그대로 둠, 이 환경의 앱은 관리자 토큰
-        if need(HKEY_LOCAL_MACHINE) {
-            changed |= imp::register(HKEY_LOCAL_MACHINE, dll).is_ok();
-        }
-    } else if imp::has_traces(HKEY_LOCAL_MACHINE) {
-        // 승격 셸에서 벗어남(UAC 켬 등) = HKLM 사본 정리, 권한이 없으면 남음(같은 이름이라 메뉴 중복 없음)
-        changed |= imp::unregister(HKEY_LOCAL_MACHINE).is_ok();
+    let need = !imp::is_registered(HKEY_CURRENT_USER)
+        || imp::registered_dll(HKEY_CURRENT_USER).as_deref() != Some(dll);
+    let mut changed = need && imp::register(HKEY_CURRENT_USER, dll).is_ok();
+    // HKLM 핸들러 키 = 설치기 몫, 승격 앱이면 여기서도 복구(비승격은 쓰기 실패로 그대로)
+    if crate::msix::shell_elevated() && !imp::handlers_linked(HKEY_LOCAL_MACHINE) {
+        changed |= imp::register(HKEY_LOCAL_MACHINE, dll).is_ok();
     }
     if changed {
         imp::notify_shell();
@@ -278,5 +280,25 @@ mod reg_tests {
 
         unregister().unwrap();
         assert!(!imp::has_traces(HKEY_CURRENT_USER));
+    }
+}
+
+/// 설치 스크립트의 HKLM 핸들러 키 사본 대조, .iss 는 빌드에 참여하지 않는다
+#[cfg(all(test, windows))]
+mod iss_tests {
+    const ISS: &str = include_str!("../../ZipMania.iss");
+
+    #[test]
+    fn 설치_스크립트가_hklm_핸들러_키를_쓴다() {
+        let clsid = format!("{{{}", super::CLSID_MENU);
+        for target in ["*", "Directory"] {
+            let key = format!(r"Software\Classes\{target}\ShellEx\ContextMenuHandlers\{}", super::HANDLER_NAME);
+            let line = ISS
+                .lines()
+                .find(|l| l.starts_with("Root: \"HKLM\"") && l.contains(&key))
+                .unwrap_or_else(|| panic!("{key} 줄 없음"));
+            assert!(line.contains(&clsid), "{key} 의 CLSID 가 CLSID_MENU 와 다름");
+            assert!(line.contains("uninsdeletekey"), "{key} 제거 플래그 없음");
+        }
     }
 }
