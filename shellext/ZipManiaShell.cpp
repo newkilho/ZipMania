@@ -258,6 +258,27 @@ static bool CascadeMenu()
     return on;
 }
 
+// 설정(settings.toml)의 shell_integration, false 면 메뉴 없음, 누락 = 켜짐
+// 비승격 앱이 끄기에서 지우지 못한 HKLM 등록 대비 (D3.7)
+static bool ShellIntegration()
+{
+    std::wstring path = ParentDir(ExePath()) + L"\\settings.toml";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return true;
+    bool on = true;
+    char line[512];
+    while (fgets(line, sizeof(line), f))
+    {
+        std::string s(line);
+        if (s.rfind("shell_integration", 0) != 0) continue;
+        auto eq = s.find('=');
+        on = !(eq != std::string::npos && s.find("false", eq) != std::string::npos);
+        break;
+    }
+    fclose(f);
+    return on;
+}
+
 // ZipMania.exe 를 스위치 + 경로들로 실행
 static void Launch(const std::wstring& verb, const std::vector<std::wstring>& files)
 {
@@ -336,7 +357,7 @@ struct MenuEntry
 static std::vector<MenuEntry> BuildEntries(const std::vector<std::wstring>& files)
 {
     std::vector<MenuEntry> out;
-    if (files.empty()) return out;
+    if (files.empty() || !ShellIntegration()) return out;
 
     const MenuText& tx = MenuTextForUi();
     const size_t count = files.size();

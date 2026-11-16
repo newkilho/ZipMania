@@ -1,8 +1,8 @@
-//! 탐색기 우클릭 통합 등록, IContextMenu 셸 확장(ZipManiaShell.dll, CLSID 1개) → HKCU, 핸들러 키는 HKLM 에도
+//! 탐색기 우클릭 통합 등록, IContextMenu 셸 확장(ZipManiaShell.dll, CLSID 1개) → HKCU 와 HKLM 둘 다(반디집과 같은 형태)
 //! 자리 = *\ShellEx\ContextMenuHandlers\ZipMania, Directory\ShellEx\… CLSID 는 ZipManiaShell.cpp 와 동일(D3.7)
 //! 등록 판정 = CLSID InprocServer32 + 핸들러 키 2개 + DLL 파일 실재, 셋 모두
 //! 메뉴 등록 = sync_all 한 곳, Win11 은 스파스 MSIX + 클래식 HKCU 둘 다(기본 메뉴 = 패키지, 레거시 메뉴 = 클래식), 그 아래는 클래식만
-//! 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 핸들러 키를 읽지 않음, HKLM 핸들러 키 = 설치기 [Registry] (D3.7)
+//! 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 등록을 읽지 않음, HKLM = 설치기 [Registry] (D3.7)
 
 
 /// 컨텍스트 메뉴 핸들러 CLSID — ZipManiaShell.cpp 의 상수와 반드시 일치
@@ -44,12 +44,9 @@ mod imp {
         let _ = RegKey::predef(hive).delete_subkey_all(rel);
     }
 
-    /// HKCU = CLSID + 핸들러 키, HKLM = 핸들러 키만(CLSID 는 HKCU 하나, 반디집과 같은 형태) (D3.7)
+    /// hive(HKCU 또는 HKLM)에 CLSID + 핸들러 키, ExePath 는 HKCU 에만 (D3.7)
     pub fn register(hive: HKEY, dll: &str) -> io::Result<()> {
         let root = RegKey::predef(hive);
-        if hive != HKEY_CURRENT_USER {
-            return link_handlers(&root);
-        }
 
         // DLL 이 실행할 exe 경로 기록(DLL 과 exe 폴더가 달라도 동작), DLL 은 HKCU 에서 읽는다
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -64,15 +61,12 @@ mod imp {
         inproc.set_value("", &dll)?;
         inproc.set_value("ThreadingModel", &"Apartment")?;
 
-        link_handlers(&root)
-    }
-
-    // 컨텍스트 메뉴 핸들러 연결(모든 파일 + 폴더), (기본값 = CLSID)
-    fn link_handlers(root: &RegKey) -> io::Result<()> {
+        // 컨텍스트 메뉴 핸들러 연결(모든 파일 + 폴더), (기본값 = CLSID)
         for rel in handler_targets() {
             let (h, _) = root.create_subkey(&rel)?;
             h.set_value("", &CLSID_MENU)?;
         }
+
         Ok(())
     }
 
@@ -101,7 +95,7 @@ mod imp {
     }
 
     // 핸들러 키 2개가 모두 우리 CLSID 를 가리키는지
-    pub fn handlers_linked(hive: HKEY) -> bool {
+    fn handlers_linked(hive: HKEY) -> bool {
         let root = RegKey::predef(hive);
         handler_targets().iter().all(|rel| {
             root.open_subkey_with_flags(rel, KEY_READ)
@@ -158,7 +152,7 @@ pub fn register(dll: &str) -> std::io::Result<()> {
     r
 }
 
-/// 탐색기 통합 등록 제거, HKCU 와 HKLM 둘 다(HKLM 은 권한이 없으면 남음, CLSID 가 없어 메뉴는 안 뜸)
+/// 탐색기 통합 등록 제거, HKCU 와 HKLM 둘 다(HKLM 은 권한이 없으면 남음, DLL 이 shell_integration 을 보고 메뉴를 거름)
 #[cfg(windows)]
 pub fn unregister() -> std::io::Result<()> {
     let r = imp::unregister(HKEY_CURRENT_USER);
@@ -176,7 +170,7 @@ pub fn is_registered() -> bool {
 }
 
 /// 설정에 맞춰 등록 동기화(dll = 셸 확장 절대경로)
-/// 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 핸들러 키를 읽지 않음, HKLM 핸들러 키는 설치기가 쓴다 (D3.7)
+/// 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 등록을 읽지 않음, HKLM 은 설치기가 쓴다 (D3.7)
 #[cfg(windows)]
 pub fn sync(enabled: bool, dll: &str) {
     if !enabled {
@@ -192,8 +186,11 @@ pub fn sync(enabled: bool, dll: &str) {
     let need = !imp::is_registered(HKEY_CURRENT_USER)
         || imp::registered_dll(HKEY_CURRENT_USER).as_deref() != Some(dll);
     let mut changed = need && imp::register(HKEY_CURRENT_USER, dll).is_ok();
-    // HKLM 핸들러 키 = 설치기 몫, 승격 앱이면 여기서도 복구(비승격은 쓰기 실패로 그대로)
-    if crate::msix::shell_elevated() && !imp::handlers_linked(HKEY_LOCAL_MACHINE) {
+    // HKLM = 설치기 [Registry] 몫, 승격 앱이면 여기서도 복구(비승격은 쓰기 실패로 그대로)
+    if crate::msix::shell_elevated()
+        && (!imp::is_registered(HKEY_LOCAL_MACHINE)
+            || imp::registered_dll(HKEY_LOCAL_MACHINE).as_deref() != Some(dll))
+    {
         changed |= imp::register(HKEY_LOCAL_MACHINE, dll).is_ok();
     }
     if changed {
@@ -300,5 +297,17 @@ mod iss_tests {
             assert!(line.contains(&clsid), "{key} 의 CLSID 가 CLSID_MENU 와 다름");
             assert!(line.contains("uninsdeletekey"), "{key} 제거 플래그 없음");
         }
+
+        // CLSID 와 DLL 자리, 승격 탐색기는 HKCU CLSID 도 읽지 않는다
+        let clsid_key = format!(r"Software\Classes\CLSID\{clsid}");
+        let dll = format!(r"{{app}}\{}\{}", super::SHELLEXT_DIR, super::SHELLEXT_DLL);
+        assert!(
+            ISS.lines().any(|l| l.contains(&format!("{clsid_key}\\InprocServer32\"")) && l.contains(&dll)),
+            "HKLM InprocServer32 줄이 없거나 DLL 자리가 다름"
+        );
+        assert!(
+            ISS.lines().any(|l| l.contains(&format!("{clsid_key}\"")) && l.contains("uninsdeletekey")),
+            "HKLM CLSID 키 제거 플래그 없음"
+        );
     }
 }
