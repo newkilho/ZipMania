@@ -143,7 +143,7 @@ mod imp {
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
 /// 탐색기 통합 등록(DLL 절대경로, HKCU), 성공 시 셸 갱신
-#[cfg(windows)]
+#[cfg(all(test, windows))]
 pub fn register(dll: &str) -> std::io::Result<()> {
     let r = imp::register(HKEY_CURRENT_USER, dll);
     if r.is_ok() {
