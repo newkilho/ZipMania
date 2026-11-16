@@ -204,8 +204,8 @@ pub fn sync(enabled: bool, dll: &str) {
 /// Win11 은 패키지 + 클래식 둘 다, 레거시 메뉴에서는 패키지 루트가 스스로 숨는다(InLegacyMenu) (D3.7)
 #[cfg(windows)]
 pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, force: bool) {
+    // 끄기 = 클래식 등록만 제거, 패키지는 유지(사용 중이면 제거가 수십 초 막힘), 메뉴는 DLL 이 설정을 보고 비움 (D3.7)
     if !enabled {
-        let _ = crate::msix::unregister();
         sync(false, dll);
         return;
     }
