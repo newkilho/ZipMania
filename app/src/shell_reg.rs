@@ -1,8 +1,8 @@
-//! 탐색기 우클릭 통합 등록, IContextMenu 셸 확장(ZipManiaShell.dll, CLSID 1개) → HKCU
+//! 탐색기 우클릭 통합 등록, IContextMenu 셸 확장(ZipManiaShell.dll, CLSID 1개) → HKCU, 승격 셸이면 HKLM 도
 //! 자리 = *\ShellEx\ContextMenuHandlers\ZipMania, Directory\ShellEx\… CLSID 는 ZipManiaShell.cpp 와 동일(D3.7)
 //! 등록 판정 = CLSID InprocServer32 + 핸들러 키 2개 + DLL 파일 실재, 셋 모두
 //! 메뉴 등록 = sync_all 한 곳, Win11 은 스파스 MSIX + 클래식 HKCU 둘 다(기본 메뉴 = 패키지, 레거시 메뉴 = 클래식), 그 아래는 클래식만
-//! UAC 해제(승격 셸)는 Win11 이어도 클래식, 승격 프로세스에 패키지 신원 미부여
+//! 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 핸들러를 읽지 않으므로 클래식을 HKLM 에도 (D3.7)
 
 
 /// 컨텍스트 메뉴 핸들러 CLSID — ZipManiaShell.cpp 의 상수와 반드시 일치
@@ -26,7 +26,7 @@ mod imp {
     use super::{CLSID_MENU, HANDLER_NAME};
     use std::io;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
-    use winreg::RegKey;
+    use winreg::{HKEY, RegKey};
 
     // 핸들러를 붙일 셸 컨텍스트(모든 파일 + 폴더)
     fn handler_targets() -> [String; 2] {
@@ -40,63 +40,65 @@ mod imp {
         Ok(std::env::current_exe()?.to_string_lossy().to_string())
     }
 
-    fn delete_tree(rel: &str) {
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let _ = hkcu.delete_subkey_all(rel);
+    fn delete_tree(hive: HKEY, rel: &str) {
+        let _ = RegKey::predef(hive).delete_subkey_all(rel);
     }
 
-    /// 현재 exe 와 DLL 경로로 등록
-    pub fn register(dll: &str) -> io::Result<()> {
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    /// 현재 exe 와 DLL 경로로 hive(HKCU 또는 HKLM)에 등록
+    pub fn register(hive: HKEY, dll: &str) -> io::Result<()> {
+        let root = RegKey::predef(hive);
 
-        // DLL 이 실행할 exe 경로 기록(DLL 과 exe 폴더가 달라도 동작)
+        // DLL 이 실행할 exe 경로 기록(DLL 과 exe 폴더가 달라도 동작), DLL 은 HKCU 에서 읽는다
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let (meta, _) = hkcu.create_subkey(r"Software\ZipMania\ShellExt")?;
         meta.set_value("ExePath", &exe_path()?)?;
 
         // CLSID in-proc 서버
         let base = format!(r"Software\Classes\CLSID\{CLSID_MENU}");
-        let (k, _) = hkcu.create_subkey(&base)?;
+        let (k, _) = root.create_subkey(&base)?;
         k.set_value("", &"ZipMania Shell Menu")?;
-        let (inproc, _) = hkcu.create_subkey(format!(r"{base}\InprocServer32"))?;
+        let (inproc, _) = root.create_subkey(format!(r"{base}\InprocServer32"))?;
         inproc.set_value("", &dll)?;
         inproc.set_value("ThreadingModel", &"Apartment")?;
 
         // 컨텍스트 메뉴 핸들러 연결(모든 파일 + 폴더), (기본값 = CLSID)
         for rel in handler_targets() {
-            let (h, _) = hkcu.create_subkey(&rel)?;
+            let (h, _) = root.create_subkey(&rel)?;
             h.set_value("", &CLSID_MENU)?;
         }
 
         Ok(())
     }
 
-    /// 등록한 모든 키 제거
-    pub fn unregister() -> io::Result<()> {
+    /// hive 에 등록한 키 제거, HKCU 면 ExePath 도
+    pub fn unregister(hive: HKEY) -> io::Result<()> {
         for rel in handler_targets() {
-            delete_tree(&rel);
+            delete_tree(hive, &rel);
         }
-        delete_tree(&format!(r"Software\Classes\CLSID\{CLSID_MENU}"));
-        delete_tree(r"Software\ZipMania\ShellExt");
+        delete_tree(hive, &format!(r"Software\Classes\CLSID\{CLSID_MENU}"));
+        if hive == HKEY_CURRENT_USER {
+            delete_tree(hive, r"Software\ZipMania\ShellExt");
+        }
         Ok(())
     }
 
     /// 등록 흔적 유무, CLSID 나 핸들러 키 중 하나라도 남아 있으면 true
-    pub fn has_traces() -> bool {
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    pub fn has_traces(hive: HKEY) -> bool {
+        let root = RegKey::predef(hive);
         let clsid = format!(r"Software\Classes\CLSID\{CLSID_MENU}");
-        if hkcu.open_subkey_with_flags(&clsid, KEY_READ).is_ok() {
+        if root.open_subkey_with_flags(&clsid, KEY_READ).is_ok() {
             return true;
         }
         handler_targets()
             .iter()
-            .any(|rel| hkcu.open_subkey_with_flags(rel, KEY_READ).is_ok())
+            .any(|rel| root.open_subkey_with_flags(rel, KEY_READ).is_ok())
     }
 
     // 핸들러 키 2개가 모두 우리 CLSID 를 가리키는지
-    fn handlers_linked() -> bool {
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    fn handlers_linked(hive: HKEY) -> bool {
+        let root = RegKey::predef(hive);
         handler_targets().iter().all(|rel| {
-            hkcu.open_subkey_with_flags(rel, KEY_READ)
+            root.open_subkey_with_flags(rel, KEY_READ)
                 .ok()
                 .and_then(|k| k.get_value::<String, _>("").ok())
                 .is_some_and(|v: String| v.eq_ignore_ascii_case(CLSID_MENU))
@@ -105,20 +107,19 @@ mod imp {
 
     /// 등록 여부, CLSID 와 핸들러 키 2개와 실제 DLL 파일이 모두 성립할 때만 true
     /// 셋 중 하나만 봐서는 부분 등록이 정상으로 읽혀 sync 가 영원히 복구하지 않음
-    pub fn is_registered() -> bool {
-        let Some(dll) = registered_dll() else {
+    pub fn is_registered(hive: HKEY) -> bool {
+        let Some(dll) = registered_dll(hive) else {
             return false;
         };
         if !std::path::Path::new(&dll).is_file() {
             return false;
         }
-        handlers_linked()
+        handlers_linked(hive)
     }
 
     /// 현재 등록된 DLL 경로(InprocServer32 기본값)
-    pub fn registered_dll() -> Option<String> {
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let k = hkcu
+    pub fn registered_dll(hive: HKEY) -> Option<String> {
+        let k = RegKey::predef(hive)
             .open_subkey_with_flags(
                 format!(r"Software\Classes\CLSID\{CLSID_MENU}\InprocServer32"),
                 KEY_READ,
@@ -138,40 +139,63 @@ mod imp {
 
 // ── 공개 API(플랫폼 무관 래퍼) ───────────────────────────────────────────────
 
-/// 탐색기 통합 등록(DLL 절대경로), 성공 시 셸 갱신
+#[cfg(windows)]
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+/// 탐색기 통합 등록(DLL 절대경로, HKCU), 성공 시 셸 갱신
 #[cfg(windows)]
 pub fn register(dll: &str) -> std::io::Result<()> {
-    let r = imp::register(dll);
+    let r = imp::register(HKEY_CURRENT_USER, dll);
     if r.is_ok() {
         imp::notify_shell();
     }
     r
 }
 
-/// 탐색기 통합 등록 제거
+/// 탐색기 통합 등록 제거, HKCU 와 HKLM 둘 다(HKLM 은 권한이 없으면 남음)
 #[cfg(windows)]
 pub fn unregister() -> std::io::Result<()> {
-    let r = imp::unregister();
+    let r = imp::unregister(HKEY_CURRENT_USER);
+    if imp::has_traces(HKEY_LOCAL_MACHINE) {
+        let _ = imp::unregister(HKEY_LOCAL_MACHINE);
+    }
     imp::notify_shell();
     r
 }
 
-/// 현재 등록 여부
+/// 현재 등록 여부(HKCU)
 #[cfg(all(test, windows))]
 pub fn is_registered() -> bool {
-    imp::is_registered()
+    imp::is_registered(HKEY_CURRENT_USER)
 }
 
 /// 설정에 맞춰 등록 동기화(dll = 셸 확장 절대경로)
+/// 승격 셸(UAC 해제, 내장 Administrator)은 HKCU 셸 확장을 로드하지 않으므로 HKLM 에도 등록 (D3.7)
 #[cfg(windows)]
 pub fn sync(enabled: bool, dll: &str) {
-    if enabled {
-        let need = !imp::is_registered() || imp::registered_dll().as_deref() != Some(dll);
-        if need {
-            let _ = register(dll);
+    if !enabled {
+        if imp::has_traces(HKEY_CURRENT_USER) || imp::has_traces(HKEY_LOCAL_MACHINE) {
+            let _ = unregister();
         }
-    } else if imp::has_traces() {
-        let _ = unregister();
+        return;
+    }
+
+    let need = |hive| !imp::is_registered(hive) || imp::registered_dll(hive).as_deref() != Some(dll);
+    let mut changed = false;
+    if need(HKEY_CURRENT_USER) {
+        changed |= imp::register(HKEY_CURRENT_USER, dll).is_ok();
+    }
+    if crate::msix::shell_elevated() {
+        // HKLM 쓰기 실패(비승격) = 그대로 둠, 이 환경의 앱은 관리자 토큰
+        if need(HKEY_LOCAL_MACHINE) {
+            changed |= imp::register(HKEY_LOCAL_MACHINE, dll).is_ok();
+        }
+    } else if imp::has_traces(HKEY_LOCAL_MACHINE) {
+        // 승격 셸에서 벗어남(UAC 켬 등) = HKLM 사본 정리, 권한이 없으면 남음(같은 이름이라 메뉴 중복 없음)
+        changed |= imp::unregister(HKEY_LOCAL_MACHINE).is_ok();
+    }
+    if changed {
+        imp::notify_shell();
     }
 }
 
@@ -187,8 +211,8 @@ pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, force: bool) {
         return;
     }
 
-    // 승격된 셸은 패키지 확장을 못 띄우므로 클래식으로 간다, 옛 등록은 치운다
-    if crate::msix::is_win11() && crate::msix::shell_hosts_packages() {
+    // 승격 셸(UAC 해제, 내장 Administrator)도 패키지 메뉴를 띄운다 (D3.7)
+    if crate::msix::is_win11() {
         // 갱신에서 다시 걸지 않으면 매니페스트를 고쳐도 옛 등록이 그대로 남는다
         // 등록 자리가 바뀐 판으로 올라간 사용자는 메뉴가 조용히 죽는다
         // 이름이 아니라 외부 위치까지 대조, 옛 폴더를 가리키는 등록은 재등록 대상
@@ -217,16 +241,16 @@ mod reg_tests {
 
     impl Drop for Restore {
         fn drop(&mut self) {
-            let _ = imp::unregister();
+            let _ = imp::unregister(HKEY_CURRENT_USER);
             if let Some(dll) = self.0.take() {
-                let _ = imp::register(&dll);
+                let _ = imp::register(HKEY_CURRENT_USER, &dll);
             }
         }
     }
 
     #[test]
     fn 부분_등록은_등록으로_치지_않는다() {
-        let _restore = Restore(if is_registered() { imp::registered_dll() } else { None });
+        let _restore = Restore(if is_registered() { imp::registered_dll(HKEY_CURRENT_USER) } else { None });
 
         // DLL 자리에 실재하는 파일이 필요, 테스트 실행 파일로 대신한다
         let dll = std::env::current_exe().unwrap().to_string_lossy().to_string();
@@ -242,7 +266,7 @@ mod reg_tests {
             .delete_subkey_all(&dir_key)
             .unwrap();
         assert!(!is_registered(), "핸들러 키가 없는데 등록으로 판정");
-        assert!(imp::has_traces(), "CLSID 가 남았는데 흔적 없음으로 판정");
+        assert!(imp::has_traces(HKEY_CURRENT_USER), "CLSID 가 남았는데 흔적 없음으로 판정");
 
         // 판정이 옳아야 sync 가 스스로 복구한다
         sync(true, &dll);
@@ -253,6 +277,6 @@ mod reg_tests {
         assert!(!is_registered(), "DLL 이 없는데 등록으로 판정");
 
         unregister().unwrap();
-        assert!(!imp::has_traces());
+        assert!(!imp::has_traces(HKEY_CURRENT_USER));
     }
 }

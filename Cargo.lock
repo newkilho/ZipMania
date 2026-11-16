@@ -1357,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "zipmania"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "block2",
  "kilhoui",

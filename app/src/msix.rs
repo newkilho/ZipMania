@@ -64,10 +64,10 @@ mod imp {
             .and_then(|k| k.get_value::<u32, _>(name).ok())
     }
 
-    /// 셸이 패키지 확장을 로드할 수 있는 환경 여부(D3.7)
-    /// 승격된 셸 = 패키지 신원 미부여, UAC 해제와 내장 Administrator 둘 다 해당
-    pub fn shell_hosts_packages() -> bool {
-        hosts_packages(
+    /// 탐색기가 승격 토큰으로 도는 환경 여부(D3.7)
+    /// UAC 해제와 내장 Administrator 둘 다 해당, 이 셸은 HKCU 셸 확장 핸들러를 읽지 않는다
+    pub fn shell_elevated() -> bool {
+        elevated_shell(
             policy_dword("EnableLUA"),
             policy_dword("FilterAdministratorToken"),
             is_builtin_administrator(),
@@ -75,21 +75,20 @@ mod imp {
     }
 
     /// 정책값과 계정 종류만으로 하는 판정, 레지스트리 접근 없음
-    /// 애매하면 false — 클래식은 메뉴 자리만 나빠지고, 반대로 틀리면 메뉴가 사라진다
-    pub(super) fn hosts_packages(
+    pub(super) fn elevated_shell(
         enable_lua: Option<u32>,
         filter_admin_token: Option<u32>,
         builtin_admin: bool,
     ) -> bool {
         // UAC 해제 = 셸 전체가 승격 토큰, 값이 없으면 켜진 것이 기본
         if enable_lua.unwrap_or(1) == 0 {
-            return false;
-        }
-        if !builtin_admin {
             return true;
         }
+        if !builtin_admin {
+            return false;
+        }
         // 내장 Administrator 는 승인 모드가 켜졌을 때만 비승격 토큰, 기본값은 꺼짐
-        filter_admin_token.unwrap_or(0) != 0
+        filter_admin_token.unwrap_or(0) == 0
     }
 
     /// 현재 계정이 내장 Administrator(RID 500) 인지, 판정 불가는 false
@@ -269,7 +268,7 @@ mod imp {
 // ── 공개 API(플랫폼 무관 래퍼) ───────────────────────────────────────────────
 
 #[cfg(windows)]
-pub use imp::{is_registered_at, is_win11, register, shell_hosts_packages, unregister};
+pub use imp::{is_registered_at, is_win11, register, shell_elevated, unregister};
 
 #[cfg(not(windows))]
 pub fn is_win11() -> bool {
@@ -280,8 +279,8 @@ pub fn is_registered_at(_root: &std::path::Path) -> bool {
     false
 }
 #[cfg(not(windows))]
-pub fn shell_hosts_packages() -> bool {
-    true
+pub fn shell_elevated() -> bool {
+    false
 }
 #[cfg(not(windows))]
 pub fn register(_root: &std::path::Path) -> Result<(), String> {
@@ -383,27 +382,24 @@ mod tests {
         );
     }
 
-    /// 승격된 셸에는 패키지 신원이 없다, UAC 정책은 실물로 만들 수 없어 판정 함수로 고정
+    /// 승격 셸 판정, UAC 정책은 실물로 만들 수 없어 판정 함수로 고정
     #[cfg(windows)]
     #[test]
-    fn 승격된_셸은_패키지를_쓰지_않는다() {
-        use super::imp::hosts_packages;
+    fn 승격된_셸을_알아본다() {
+        use super::imp::elevated_shell;
 
-        // 보통 사용자 — 패키지가 Win11 기본 메뉴에 오른다
-        assert!(hosts_packages(Some(1), Some(0), false));
-        assert!(hosts_packages(None, None, false), "정책값이 없으면 UAC 켜짐이 기본");
+        // 보통 사용자
+        assert!(!elevated_shell(Some(1), Some(0), false));
+        assert!(!elevated_shell(None, None, false), "정책값이 없으면 UAC 켜짐이 기본");
 
         // UAC 해제 — 셸 전체가 승격 토큰
-        assert!(!hosts_packages(Some(0), Some(0), false));
-        assert!(!hosts_packages(Some(0), Some(1), true));
+        assert!(elevated_shell(Some(0), Some(0), false));
+        assert!(elevated_shell(Some(0), Some(1), true));
 
         // 내장 Administrator — UAC 가 켜져 있어도 승인 모드 밖이면 승격 토큰
-        assert!(
-            !hosts_packages(Some(1), Some(0), true),
-            "여기서 참을 주면 패키지만 걸고 클래식을 내려 메뉴가 통째로 사라진다"
-        );
-        assert!(!hosts_packages(Some(1), None, true), "FilterAdministratorToken 기본값은 꺼짐");
-        assert!(hosts_packages(Some(1), Some(1), true), "승인 모드면 비승격 토큰");
+        assert!(elevated_shell(Some(1), Some(0), true));
+        assert!(elevated_shell(Some(1), None, true), "FilterAdministratorToken 기본값은 꺼짐");
+        assert!(!elevated_shell(Some(1), Some(1), true), "승인 모드면 비승격 토큰");
     }
 
     /// 현행 규격 = win32App 선언, EntryPoint 방식은 등록만 되고 셸이 COM 클래스 미활성 (D3.7)
