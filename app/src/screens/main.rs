@@ -1183,7 +1183,7 @@ fn show_result(doc: &Document<'_>, shared: &Shared, status: &str, message: &str)
     wnd::set_timer(hwnd, TIMER_TOAST, TOAST_MS);
 }
 
-/// 탐색기 끌어 놓기의 놓는 순간 해제 = 모달 진행 창, owner = 이 창 (D3.5)
+/// 탐색기 끌어 놓기의 놓는 순간 해제 = 모달 진행 창, owner = 이 창 (D3.15)
 fn drop_extractor(hwnd: HWND, archive: String, paths: Vec<String>) -> shelldrag::ExtractOnDrop {
     #[cfg(windows)]
     return Box::new(move |base: &std::path::Path| crate::screens::dragout::run(hwnd, &archive, base, paths.clone()));

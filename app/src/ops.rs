@@ -128,7 +128,7 @@ pub fn extract(
 }
 
 /// 탐색기 끌어 놓기 해제(selected 를 dest 아래 경로 유지, 이미 있는 파일 건너뜀) → (job_id, 취소 플래그)
-/// 작업 등록 없음 = 다른 창 작업과 동시 가능, 모달 진행 창이 끝까지 기다린다(D3.5), 결과는 hwnd 앞으로 JobEvent
+/// 작업 등록 없음 = 다른 창 작업과 동시 가능, 모달 진행 창이 끝까지 기다린다(D3.15), 결과는 hwnd 앞으로 JobEvent
 pub fn extract_for_drag(
     hwnd: isize,
     archive: String,

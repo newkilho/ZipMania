@@ -472,7 +472,7 @@ pub fn run() {
 }
 
 /// 중첩 메시지 루프, done 이 참이 될 때까지(메시지 하나마다 확인), WM_QUIT 은 다시 넣고 빠진다
-/// 드래그 소스 콜백처럼 돌아가기 전에 창 작업을 끝내야 하는 자리용 (D3.5)
+/// 드래그 소스 콜백처럼 돌아가기 전에 창 작업을 끝내야 하는 자리용 (D3.15)
 pub fn pump_until(done: impl Fn() -> bool) {
     unsafe {
         let mut msg = MSG::default();

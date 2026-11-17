@@ -1,5 +1,5 @@
 //! 파일 목록 Shell DnD, 커스텀 IDataObject(CF_HDROP) → DoDragDrop, 버튼을 놓는 순간 캐시 폴더로 해제 후 드롭
-//! GetData 에서 풀지 않는다(D3.5), UI 스레드(STA)에서 begin 을 부르면 드래그가 끝날 때까지 돌아오지 않는다
+//! GetData 에서 풀지 않는다(D3.15), UI 스레드(STA)에서 begin 을 부르면 드래그가 끝날 때까지 돌아오지 않는다
 
 use zipmania_archive::ZipManiaError;
 
@@ -68,7 +68,7 @@ fn do_shell_drag(_archive: &str, _items: Vec<DragItem>, _extract: ExtractOnDrop)
     DragOutcome { hr: -1, effect: 0, asked: false }
 }
 
-/// 항목의 셸 드래그 시작, 버튼을 놓는 순간 extract 가 캐시 폴더로 푼 뒤 드롭(반디집과 같은 방식, D3.5)
+/// 항목의 셸 드래그 시작, 버튼을 놓는 순간 extract 가 캐시 폴더로 푼 뒤 드롭(반디집과 같은 방식, D3.15)
 /// 결과를 삼키지 않는다, 조용히 끝나면 사용자는 드래그가 안 먹는 줄 안다
 pub fn begin(archive: &str, items: Vec<DragItem>, extract: ExtractOnDrop) -> Result<(), ZipManiaError> {
     if items.is_empty() {
@@ -153,7 +153,7 @@ mod imp {
         fn GetData(&self, pformatetcin: *const FORMATETC) -> Result<STGMEDIUM> {
             let fmt = unsafe { &*pformatetcin };
 
-            // CF_HDROP 요청 → 캐시 폴더의 경로 목록(DROPFILES), 여기서 풀지 않는다(D3.5)
+            // CF_HDROP 요청 → 캐시 폴더의 경로 목록(DROPFILES), 여기서 풀지 않는다(D3.15)
             if fmt.cfFormat == CF_HDROP && (fmt.tymed & TYMED_HGLOBAL.0 as u32) != 0 {
                 self.asked.store(true, Ordering::Relaxed);
                 let paths = top_level_wide_paths(&self.base, &self.items);
@@ -425,7 +425,7 @@ mod imp {
     }
 }
 
-/// 놓는 순간 판정(드래그 소스 직접 호출) + 실제 해제 자리, 마우스 없이 (D3.5)
+/// 놓는 순간 판정(드래그 소스 직접 호출) + 실제 해제 자리, 마우스 없이 (D3.15)
 #[cfg(all(test, windows))]
 mod tests {
     use std::cell::Cell;
