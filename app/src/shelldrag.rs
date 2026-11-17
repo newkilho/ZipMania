@@ -402,6 +402,12 @@ mod imp {
         Ok(hglobal)
     }
 
+    /// 테스트용 드래그 소스(DoDragDrop 없이 판정만)
+    #[cfg(test)]
+    pub fn test_source(base: PathBuf, items: Vec<DragItem>, extract: ExtractOnDrop) -> IDropSource {
+        DropSource { base, items, extract: RefCell::new(extract), effect: Cell::new(0) }.into()
+    }
+
     pub fn run(base: PathBuf, items: Vec<DragItem>, extract: ExtractOnDrop) -> DragOutcome {
         let asked = Arc::new(AtomicBool::new(false));
         let hr;
@@ -416,5 +422,153 @@ mod imp {
             hr = DoDragDrop(&data, &source, DROPEFFECT_COPY, &mut effect);
         }
         DragOutcome { hr: hr.0, effect: effect.0, asked: asked.load(Ordering::Relaxed) }
+    }
+}
+
+/// 놓는 순간 판정(드래그 소스 직접 호출) + 실제 해제 자리, 마우스 없이 (D3.5)
+#[cfg(all(test, windows))]
+mod tests {
+    use std::cell::Cell;
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
+
+    use windows::Win32::System::Ole::{IDropSource, DROPEFFECT, DROPEFFECT_COPY};
+    use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+
+    use super::imp::test_source;
+    use super::{all_cached, resolve_items, DragItem};
+
+    const DROP: i32 = 0x0004_0100;
+    const CANCEL: i32 = 0x0004_0101;
+    const MK_LBUTTON: u32 = 0x0001;
+
+    fn root(tag: &str) -> PathBuf {
+        let r = std::env::temp_dir().join(format!("zm_drag_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        std::fs::create_dir_all(&r).unwrap();
+        r
+    }
+
+    fn item(inner: &str) -> DragItem {
+        DragItem { rel_name: inner.replace('/', "\\"), inner_path: inner.to_string() }
+    }
+
+    /// 해제 대역, 부른 횟수를 세고 items 를 base 아래에 만든다(ok = false 면 실패)
+    fn source(base: &Path, items: Vec<DragItem>, ok: bool) -> (IDropSource, Rc<Cell<u32>>) {
+        let calls = Rc::new(Cell::new(0));
+        let c = calls.clone();
+        let made = items.clone();
+        let extract = Box::new(move |b: &Path| {
+            c.set(c.get() + 1);
+            if ok {
+                for i in &made {
+                    let p = crate::cache::inner_dest_path(b, &i.inner_path).unwrap();
+                    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+                    std::fs::write(p, "x").unwrap();
+                }
+            }
+            ok
+        });
+        (test_source(base.to_path_buf(), items, extract), calls)
+    }
+
+    fn release(src: &IDropSource, effect: DROPEFFECT, esc: bool) -> i32 {
+        unsafe {
+            let _ = src.GiveFeedback(effect);
+            src.QueryContinueDrag(esc, MODIFIERKEYS_FLAGS(0)).0
+        }
+    }
+
+    #[test]
+    fn 놓는_순간에만_푼다() {
+        let base = root("gate");
+        let items = vec![item("a/b.txt")];
+
+        // 버튼을 누른 채 = 계속, 풀지 않음
+        let (src, calls) = source(&base, items.clone(), true);
+        let hr = unsafe {
+            let _ = src.GiveFeedback(DROPEFFECT_COPY);
+            src.QueryContinueDrag(false, MODIFIERKEYS_FLAGS(MK_LBUTTON)).0
+        };
+        assert_eq!((hr, calls.get()), (0, 0), "끄는 중에 풀었다");
+
+        // ESC, 놓을 수 없는 자리 = 취소, 풀지 않음
+        assert_eq!(release(&src, DROPEFFECT_COPY, true), CANCEL);
+        assert_eq!(release(&src, DROPEFFECT(0), false), CANCEL);
+        assert_eq!(calls.get(), 0, "취소인데 풀었다");
+
+        // 실패 = 드롭 취소
+        let (bad, bad_calls) = source(&base, items.clone(), false);
+        assert_eq!(release(&bad, DROPEFFECT_COPY, false), CANCEL, "해제 실패인데 드롭했다");
+        assert_eq!(bad_calls.get(), 1);
+
+        // 놓음 = 한 번 풀고 드롭
+        assert_eq!(release(&src, DROPEFFECT_COPY, false), DROP);
+        assert_eq!(calls.get(), 1);
+        assert!(all_cached(&base, &items));
+
+        // 이미 풀림 = 다시 풀지 않고 드롭
+        let (again, again_calls) = source(&base, items, true);
+        assert_eq!(release(&again, DROPEFFECT_COPY, false), DROP);
+        assert_eq!(again_calls.get(), 0, "이미 풀린 것을 다시 풀었다");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 드래그 해제(한 번에, 경로 유지) 산출물 = 탐색기에 넘길 경로와 같은 자리
+    #[test]
+    fn 드래그_해제는_넘길_경로에_만든다() {
+        let r = root("real");
+        let src = r.join("src");
+        for d in 0..3 {
+            let dir = src.join("문서").join(format!("폴더{d}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            for i in 0..20 {
+                std::fs::write(dir.join(format!("파일{i}.txt")), format!("{d}-{i}").repeat(100)).unwrap();
+            }
+        }
+        std::fs::write(src.join("밖.txt"), "out").unwrap();
+        let archive = r.join("솔리드.7z");
+        let exe = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join("7z.exe");
+        let st = std::process::Command::new(exe)
+            .args(["a", "-bso0", "-ms=on"])
+            .arg(&archive)
+            .arg("문서")
+            .arg("밖.txt")
+            .current_dir(&src)
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let archive = archive.to_string_lossy().to_string();
+
+        let entries = zipmania_archive::Router::new(crate::paths::sevenzip_dll_file().unwrap())
+            .for_archive(&archive)
+            .list(&archive, None)
+            .unwrap();
+        let selected = vec!["문서/폴더1".to_string()];
+        let items = resolve_items(&entries, &selected);
+        assert_eq!(items.len(), 20);
+        let base = r.join("cache");
+        assert!(!all_cached(&base, &items));
+
+        let hwnd = 0x7A11isize;
+        let (id, _cancel) =
+            crate::ops::extract_for_drag(hwnd, archive.clone(), base.to_string_lossy().to_string(), selected).unwrap();
+        let status = loop {
+            let done = crate::jobs::take(hwnd).into_iter().find_map(|ev| match ev {
+                crate::jobs::JobEvent::Done(d) if d.job_id == id => Some(d.status),
+                crate::jobs::JobEvent::Error(e) if e.job_id == id => Some(format!("error {}", e.code)),
+                _ => None,
+            });
+            if let Some(s) = done {
+                break s;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert_eq!(status, "ok");
+        assert!(all_cached(&base, &items), "넘길 경로에 파일이 없다");
+        assert!(!base.join("밖.txt").exists(), "고르지 않은 항목까지 풀었다");
+        let one = crate::cache::inner_dest_path(&base, "문서/폴더1/파일3.txt").unwrap();
+        assert_eq!(std::fs::read_to_string(one).unwrap(), "1-3".repeat(100));
+        let _ = std::fs::remove_dir_all(&r);
     }
 }
