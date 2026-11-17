@@ -192,24 +192,26 @@ pub fn sync(enabled: bool, dll: &str) {
 
 /// 메뉴 등록 경로 선택, root = 설치 루트(ZipMania.exe 가 있는 자리 = 패키지 외부 위치)
 /// dll = 셸 확장 절대경로(root 아래 SHELLEXT_DIR), 둘은 같은 폴더가 아니다
-/// force = 이미 등록돼 있어도 다시 등록, 설치/갱신 경로 전용
+/// wait = 패키지 등록 완료까지 대기, 설치/갱신(/inst) 전용, 그 밖은 백그라운드 스레드에서 매번 재등록(반디집과 같은 방식)
 /// Win11 은 패키지 + 클래식 둘 다, 레거시 메뉴에서는 패키지 루트가 스스로 숨는다(InLegacyMenu) (D3.7)
 #[cfg(windows)]
-pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, force: bool) {
+pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, wait: bool) {
     // 끄기 = 클래식 등록만 제거, 패키지는 유지(사용 중이면 제거가 수십 초 막힘), 메뉴는 DLL 이 설정을 보고 비움 (D3.7)
     if !enabled {
         sync(false, dll);
         return;
     }
 
-    // 승격 셸(UAC 해제, 내장 Administrator)도 패키지 메뉴를 띄운다 (D3.7)
+    // UAC 상태와 무관하게 패키지, 클래식은 성패와 무관하게 유지(클래식 메뉴 강제 키 PC 의 레거시 메뉴엔 패키지 동사가 없다)
     if crate::msix::is_win11() {
-        // 갱신에서 다시 걸지 않으면 매니페스트를 고쳐도 옛 등록이 그대로 남는다
-        // 등록 자리가 바뀐 판으로 올라간 사용자는 메뉴가 조용히 죽는다
-        // 이름이 아니라 외부 위치까지 대조, 옛 폴더를 가리키는 등록은 재등록 대상
-        // 클래식은 성패와 무관하게 유지, 클래식 메뉴 강제 키 PC 의 레거시 메뉴엔 패키지 동사가 없다
-        if force || !crate::msix::is_registered_at(root) {
+        // 매번 재등록 = 등록은 남았는데 메뉴가 안 뜨는 상태의 자가 복구, 사용 중이면 수십 초 걸려 UI 스레드에서 기다리지 않음
+        if wait {
             let _ = crate::msix::register(root);
+        } else {
+            let root = root.to_path_buf();
+            std::thread::spawn(move || {
+                let _ = crate::msix::register(&root);
+            });
         }
     } else {
         let _ = crate::msix::unregister();
@@ -219,7 +221,7 @@ pub fn sync_all(enabled: bool, root: &std::path::Path, dll: &str, force: bool) {
 }
 
 #[cfg(not(windows))]
-pub fn sync_all(_enabled: bool, _root: &std::path::Path, _dll: &str, _force: bool) {}
+pub fn sync_all(_enabled: bool, _root: &std::path::Path, _dll: &str, _wait: bool) {}
 
 /// 실제 HKCU 를 건드리므로 시작 전 상태를 떠 두고 Drop 에서 되돌린다
 #[cfg(all(test, windows))]
