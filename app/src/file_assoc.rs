@@ -690,3 +690,39 @@ mod info_plist_tests {
         assert_eq!(titles, want);
     }
 }
+
+/// 설치 스크립트의 HKLM 연결 사본 대조, .iss 는 빌드에 참여하지 않는다 (D3.7)
+#[cfg(all(test, windows))]
+mod iss_tests {
+    const ISS: &str = include_str!("../../ZipMania.iss");
+
+    fn has(sub: &str, name: &str, data: &str) -> bool {
+        ISS.lines().any(|l| {
+            l.starts_with("Root: \"HKLM\"")
+                && l.contains(&format!("Subkey: \"{sub}\""))
+                && l.contains(&format!("ValueName: \"{name}\""))
+                && l.contains(&format!("ValueData: {data}"))
+        })
+    }
+
+    #[test]
+    fn 설치_스크립트가_hklm_연결을_쓴다() {
+        let cmd = r#""""{app}\ZipMania.exe"" --open ""%1""""#;
+        for ext in super::DEFAULT_ASSOC_EXTS {
+            let pid = super::prog_id(ext);
+            let key = format!(r"Software\Classes\{pid}");
+            let icon = format!("\"{}\"", crate::assoc_icon::icon_ref(r"{app}\ZipMania.exe", ext));
+            assert!(has(&format!(r"{key}\DefaultIcon"), "", &icon), "{ext} 아이콘이 icon_ref 와 다름");
+            assert!(has(&format!(r"{key}\shell\open\command"), "", cmd), "{ext} 실행 명령이 다름");
+            assert!(
+                has(r"Software\ZipMania\Capabilities\FileAssociations", &format!(".{ext}"), &format!("\"{pid}\"")),
+                "{ext} Capabilities 누락"
+            );
+            assert!(
+                has(r"Software\Classes\Applications\ZipMania.exe\SupportedTypes", &format!(".{ext}"), "\"\""),
+                "{ext} SupportedTypes 누락"
+            );
+        }
+    }
+}
+
