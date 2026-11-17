@@ -1,0 +1,16 @@
+/* Drag-out window: the shared job view alone, no form. */
+
+.win {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.job {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

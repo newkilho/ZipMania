@@ -32,6 +32,11 @@ pub const EXTRACT: Screen = Screen {
     css: &[JOB_CSS, include_str!("../ui/extract.css")],
 };
 
+pub const DRAGOUT: Screen = Screen {
+    html: include_str!("../ui/dragout.html"),
+    css: &[JOB_CSS, include_str!("../ui/dragout.css")],
+};
+
 pub const MAIN: Screen = Screen {
     html: include_str!("../ui/main.html"),
     css: &[include_str!("../ui/main.css")],

@@ -1,5 +1,5 @@
-//! 파일 목록 Shell DnD, 커스텀 IDataObject → DoDragDrop, CF_HDROP 요청 시 임시 루트 하위로 추출
-//! FILECONTENTS 아닌 CF_HDROP (D3.5), UI 스레드(STA)에서 begin 을 부르면 드래그가 끝날 때까지 돌아오지 않는다
+//! 파일 목록 Shell DnD, 커스텀 IDataObject(CF_HDROP) → DoDragDrop, 버튼을 놓는 순간 캐시 폴더로 해제 후 드롭
+//! GetData 에서 풀지 않는다(D3.5), UI 스레드(STA)에서 begin 을 부르면 드래그가 끝날 때까지 돌아오지 않는다
 
 use zipmania_archive::ZipManiaError;
 
@@ -47,53 +47,34 @@ pub fn resolve_items(
 }
 
 /// DoDragDrop 결과, hr = 반환 HRESULT, effect = 드롭이 실제로 수행한 동작
-/// asked = 드롭 대상이 CF_HDROP 를 요청했나, error = 추출 실패
+/// asked = 드롭 대상이 CF_HDROP 를 요청했나
 #[derive(Debug)]
 pub struct DragOutcome {
     pub hr: i32,
     pub effect: u32,
     pub asked: bool,
-    pub error: Option<zipmania_archive::ZipManiaError>,
 }
 
-impl DragOutcome {
-    fn nothing(hr: i32) -> Self {
-        Self {
-            hr,
-            effect: 0,
-            asked: false,
-            error: None,
-        }
-    }
-}
+/// 놓는 순간 부르는 해제, 인자 = 아카이브 캐시 폴더, true 면 드롭 진행(전부 풀림), false 면 드롭 취소
+pub type ExtractOnDrop = Box<dyn FnMut(&std::path::Path) -> bool>;
 
 #[cfg(windows)]
-fn do_shell_drag(archive: String, dll: std::path::PathBuf, password: Option<String>, items: Vec<DragItem>) -> DragOutcome {
-    if items.is_empty() {
-        return DragOutcome::nothing(0);
-    }
-    imp::run(archive, dll, password, items)
+fn do_shell_drag(archive: &str, items: Vec<DragItem>, extract: ExtractOnDrop) -> DragOutcome {
+    imp::run(crate::cache::archive_temp_dir(archive), items, extract)
 }
 
 #[cfg(not(windows))]
-fn do_shell_drag(_archive: String, _dll: std::path::PathBuf, _password: Option<String>, _items: Vec<DragItem>) -> DragOutcome {
-    DragOutcome::nothing(-1)
+fn do_shell_drag(_archive: &str, _items: Vec<DragItem>, _extract: ExtractOnDrop) -> DragOutcome {
+    DragOutcome { hr: -1, effect: 0, asked: false }
 }
 
-/// 선택 내부 경로의 가상 파일 드래그 시작(지연 렌더링), 드롭 대상이 요청할 때 추출
+/// 항목의 셸 드래그 시작, 버튼을 놓는 순간 extract 가 캐시 폴더로 푼 뒤 드롭(반디집과 같은 방식, D3.5)
 /// 결과를 삼키지 않는다, 조용히 끝나면 사용자는 드래그가 안 먹는 줄 안다
-pub fn begin(archive: &str, inner_paths: &[String], password: Option<String>) -> Result<(), ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
-    let password = password.or_else(|| crate::ops::session_pw_get(archive));
-    let entries = zipmania_archive::Router::new(dll.clone()).for_archive(archive).list(archive, password.as_deref())?;
-    let items = resolve_items(&entries, inner_paths);
+pub fn begin(archive: &str, items: Vec<DragItem>, extract: ExtractOnDrop) -> Result<(), ZipManiaError> {
     if items.is_empty() {
         return Err(ZipManiaError::new("not_found", "드래그할 파일이 없습니다."));
     }
-    let out = do_shell_drag(archive.to_string(), dll, password, items);
-    if let Some(e) = out.error {
-        return Err(e);
-    }
+    let out = do_shell_drag(archive, items, extract);
     if out.hr < 0 {
         return Err(ZipManiaError::new("drag_failed", format!("DoDragDrop 실패 (0x{:08X})", out.hr as u32)));
     }
@@ -104,13 +85,22 @@ pub fn begin(archive: &str, inner_paths: &[String], password: Option<String>) ->
     Ok(())
 }
 
+/// 캐시 폴더에 이미 다 풀려 있나(더블클릭 실행, 앞선 드래그와 공유), 안전하지 않은 항목은 셈에서 뺀다
+pub fn all_cached(base: &std::path::Path, items: &[DragItem]) -> bool {
+    items
+        .iter()
+        .filter_map(|i| crate::cache::inner_dest_path(base, &i.inner_path))
+        .all(|p| p.is_file())
+}
+
 #[cfg(windows)]
 mod imp {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::mem::ManuallyDrop;
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
 
     use windows::core::{implement, Error, Result, BOOL, HRESULT};
     use windows::Win32::Foundation::{HGLOBAL, POINT};
@@ -124,25 +114,16 @@ mod imp {
         DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize, DROPEFFECT, DROPEFFECT_COPY,
     };
     use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+    use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
     use windows::Win32::UI::Shell::DROPFILES;
 
-    use zipmania_archive::{Router, ZipManiaError};
-
-    use super::{DragItem, DragOutcome};
-
-    /// DoDragDrop 이 끝난 뒤 읽는 공유 상태(콜백은 IDataObject 안에서만 돈다)
-    #[derive(Default)]
-    struct DragState {
-        asked: std::sync::atomic::AtomicBool,
-        error: Mutex<Option<ZipManiaError>>,
-    }
+    use super::{all_cached, DragItem, DragOutcome, ExtractOnDrop};
 
     // 표준 HRESULT 상수(윈도우 헤더 값)
     const S_OK: HRESULT = HRESULT(0);
     const S_FALSE: HRESULT = HRESULT(1);
     const E_NOTIMPL: HRESULT = HRESULT(0x8000_4001u32 as i32);
     const E_OUTOFMEMORY: HRESULT = HRESULT(0x8007_000Eu32 as i32);
-    const E_FAIL: HRESULT = HRESULT(0x8000_4005u32 as i32);
     const DV_E_FORMATETC: HRESULT = HRESULT(0x8004_0064u32 as i32);
     const OLE_E_ADVISENOTSUPPORTED: HRESULT = HRESULT(0x8004_0003u32 as i32);
     const DRAGDROP_S_DROP: HRESULT = HRESULT(0x0004_0100u32 as i32);
@@ -160,51 +141,22 @@ mod imp {
         tymed: u32,
     }
 
-    // ── 커스텀 데이터 오브젝트(CF_HDROP, 드롭 시 임시 추출) ──
+    // ── 커스텀 데이터 오브젝트(CF_HDROP, 경로만, 해제는 드롭 소스가 놓는 순간) ──
     #[implement(IDataObject)]
     struct HdropData {
-        archive: String,
-        dll: PathBuf,
-        password: Option<String>,
+        base: PathBuf,
         items: Vec<DragItem>,
-        temp_dir: Mutex<Option<PathBuf>>,
-        state: std::sync::Arc<DragState>,
-    }
-
-    impl HdropData {
-        /// 선택 항목을 임시 루트 하위에 1회 추출 → 폴더 경로 반환
-        fn ensure_extracted(&self) -> Result<PathBuf> {
-            let mut guard = self.temp_dir.lock().unwrap();
-            if guard.is_none() {
-                let dir = extract_to_temp(
-                    &self.archive,
-                    &self.dll,
-                    self.password.as_deref(),
-                    &self.items,
-                )
-                .map_err(|e| {
-                    if let Ok(mut slot) = self.state.error.lock() {
-                        *slot = Some(e);
-                    }
-                    Error::from(E_FAIL)
-                })?;
-                *guard = Some(dir);
-            }
-            Ok(guard.clone().unwrap())
-        }
+        asked: Arc<AtomicBool>,
     }
 
     impl IDataObject_Impl for HdropData_Impl {
         fn GetData(&self, pformatetcin: *const FORMATETC) -> Result<STGMEDIUM> {
             let fmt = unsafe { &*pformatetcin };
 
-            // CF_HDROP 요청 → 임시 폴더 해제 후 실제 경로 목록(DROPFILES) 반환
+            // CF_HDROP 요청 → 캐시 폴더의 경로 목록(DROPFILES), 여기서 풀지 않는다(D3.5)
             if fmt.cfFormat == CF_HDROP && (fmt.tymed & TYMED_HGLOBAL.0 as u32) != 0 {
-                self.state
-                    .asked
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-                let dir = self.ensure_extracted()?;
-                let paths = top_level_wide_paths(&dir, &self.items);
+                self.asked.store(true, Ordering::Relaxed);
+                let paths = top_level_wide_paths(&self.base, &self.items);
                 if paths.is_empty() {
                     return Err(Error::from(DV_E_FORMATETC));
                 }
@@ -344,58 +296,47 @@ mod imp {
         }
     }
 
-    // ── 드래그 소스 ──
+    // ── 드래그 소스, 버튼을 놓는 순간 해제 후 드롭 ──
     #[implement(IDropSource)]
-    struct DropSource;
+    struct DropSource {
+        base: PathBuf,
+        items: Vec<DragItem>,
+        extract: RefCell<ExtractOnDrop>,
+        effect: Cell<u32>,
+    }
 
     impl IDropSource_Impl for DropSource_Impl {
         fn QueryContinueDrag(&self, fescapepressed: BOOL, grfkeystate: MODIFIERKEYS_FLAGS) -> HRESULT {
             if fescapepressed.as_bool() {
                 return DRAGDROP_S_CANCEL;
             }
-            if (grfkeystate.0 & MK_LBUTTON) == 0 {
+            if (grfkeystate.0 & MK_LBUTTON) != 0 {
+                return S_OK;
+            }
+            // 놓을 수 없는 자리 = 풀지 않는다
+            if self.effect.get() == 0 {
+                return DRAGDROP_S_CANCEL;
+            }
+            if all_cached(&self.base, &self.items) {
                 return DRAGDROP_S_DROP;
             }
-            S_OK
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+            let Ok(mut extract) = self.extract.try_borrow_mut() else {
+                return DRAGDROP_S_CANCEL;
+            };
+            if (extract)(&self.base) {
+                DRAGDROP_S_DROP
+            } else {
+                DRAGDROP_S_CANCEL
+            }
         }
 
-        fn GiveFeedback(&self, _dweffect: DROPEFFECT) -> HRESULT {
+        fn GiveFeedback(&self, dweffect: DROPEFFECT) -> HRESULT {
+            self.effect.set(dweffect.0);
             DRAGDROP_S_USEDEFAULTCURSORS
         }
-    }
-
-    /// 선택 항목을 아카이브 전용 폴더에 내부 경로 구조대로 추출 → 폴더 반환
-    /// 경로가 결정적이라 이미 풀린 것은 재사용(더블클릭 실행과 공유)
-    fn extract_to_temp(
-        archive: &str,
-        dll: &PathBuf,
-        password: Option<&str>,
-        items: &[DragItem],
-    ) -> std::result::Result<PathBuf, zipmania_archive::ZipManiaError> {
-        let base = crate::cache::archive_temp_dir(archive);
-        let router = Router::new(dll.clone());
-        for item in items {
-            // 안전한 경로로 만들 수 없는 항목은 건너뛴다, 임시 루트 하위인지까지 확인
-            let Some(dest) = crate::cache::inner_dest_path(&base, &item.inner_path) else {
-                continue;
-            };
-            if dest.is_file() {
-                continue; // 이미 풀린 항목은 다시 풀지 않는다
-            }
-            if let Some(parent) = dest.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            if let Err(e) = router.for_archive(archive).extract_entry_to_file(
-                archive,
-                &item.inner_path,
-                &dest,
-                password,
-            ) {
-                // 대상을 지우지 않는다 — 그 자리의 파일은 우리 것이 아니다(정상 캐시)
-                return Err(e);
-            }
-        }
-        Ok(base)
     }
 
     /// CF_HDROP 에 담을 최상위 경로 UTF-16. 항목별 선택 최상위 구해 중복 제거
@@ -461,36 +402,19 @@ mod imp {
         Ok(hglobal)
     }
 
-    pub fn run(
-        archive: String,
-        dll: PathBuf,
-        password: Option<String>,
-        items: Vec<DragItem>,
-    ) -> DragOutcome {
-        let state = std::sync::Arc::new(DragState::default());
+    pub fn run(base: PathBuf, items: Vec<DragItem>, extract: ExtractOnDrop) -> DragOutcome {
+        let asked = Arc::new(AtomicBool::new(false));
         let hr;
         let mut effect = DROPEFFECT::default();
         unsafe {
             let _ = OleInitialize(None);
 
-            let data: IDataObject = HdropData {
-                archive,
-                dll,
-                password,
-                items,
-                temp_dir: Mutex::new(None),
-                state: state.clone(),
-            }
-            .into();
-            let source: IDropSource = DropSource.into();
+            let data: IDataObject = HdropData { base: base.clone(), items: items.clone(), asked: asked.clone() }.into();
+            let source: IDropSource =
+                DropSource { base, items, extract: RefCell::new(extract), effect: Cell::new(0) }.into();
             // 아카이브에서 꺼내는 동작 → 복사(Copy)만 허용
             hr = DoDragDrop(&data, &source, DROPEFFECT_COPY, &mut effect);
         }
-        DragOutcome {
-            hr: hr.0,
-            effect: effect.0,
-            asked: state.asked.load(std::sync::atomic::Ordering::Relaxed),
-            error: state.error.lock().ok().and_then(|mut s| s.take()),
-        }
+        DragOutcome { hr: hr.0, effect: effect.0, asked: asked.load(Ordering::Relaxed) }
     }
 }

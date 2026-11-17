@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{{extract.windowTitle}}</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="job.css">
+  <link rel="stylesheet" href="dragout.css">
+</head>
+<body>
+<div id="app" class="win">
+
+  <!-- Drag to Explorer: extract into the cache folder before the drop, shared job view only -->
+  <div class="job" id="job">
+    <!--@part:job-view-->
+  </div>
+  <!--@slot options--><!--@endslot-->
+  <!--@slot actions-->
+  <button class="btn" id="btn-job-cancel">{{common.cancel}}</button>
+  <button class="btn primary hidden" id="btn-job-close">{{common.close}}</button>
+  <!--@endslot-->
+
+</div>
+</body>
+</html>

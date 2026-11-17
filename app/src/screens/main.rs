@@ -1183,6 +1183,17 @@ fn show_result(doc: &Document<'_>, shared: &Shared, status: &str, message: &str)
     wnd::set_timer(hwnd, TIMER_TOAST, TOAST_MS);
 }
 
+/// 탐색기 끌어 놓기의 놓는 순간 해제 = 모달 진행 창, owner = 이 창 (D3.5)
+fn drop_extractor(hwnd: HWND, archive: String, paths: Vec<String>) -> shelldrag::ExtractOnDrop {
+    #[cfg(windows)]
+    return Box::new(move |base: &std::path::Path| crate::screens::dragout::run(hwnd, &archive, base, paths.clone()));
+    #[cfg(not(windows))]
+    {
+        let _ = (hwnd, archive, paths);
+        Box::new(|_: &std::path::Path| false)
+    }
+}
+
 fn hide_toast(doc: &Document<'_>, shared: &Shared) {
     shared.borrow_mut().toast_shown = false;
     set_hidden(doc, "toast", true);
@@ -2585,7 +2596,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
                 }
                 sh.borrow_mut().drag_start = None;
                 sh.borrow_mut().pending_single = None;
-                let (archive, paths, lang) = {
+                let (archive, paths, items, lang) = {
                     let st = sh.borrow();
                     let Some(row) = st.rows.get(idx) else { return };
                     let mut targets: Vec<String> =
@@ -2593,12 +2604,14 @@ fn wire(doc: Document<'_>, shared: &Shared) {
                     if !targets.iter().any(|p| p == &row.path) {
                         targets = vec![row.path.clone()];
                     }
-                    (st.archive.clone().unwrap_or_default(), targets, st.lang.clone())
+                    // 항목은 이미 읽어 둔 목록에서, 드래그마다 다시 읽지 않는다
+                    let items = shelldrag::resolve_items(&st.entries, &targets);
+                    (st.archive.clone().unwrap_or_default(), targets, items, st.lang.clone())
                 };
                 if archive.is_empty() {
                     return;
                 }
-                let out = shelldrag::begin(&archive, &paths, None);
+                let out = shelldrag::begin(&archive, items, drop_extractor(hwnd, archive.clone(), paths));
                 // DoDragDrop 이 버튼 뗌을 삼킨다, 뷰의 눌림 상태를 풀어 준다
                 if let Some(w) = wnd::get(hwnd) {
                     w.release_mouse();

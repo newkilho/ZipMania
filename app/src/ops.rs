@@ -127,6 +127,42 @@ pub fn extract(
     Ok(job_id)
 }
 
+/// 탐색기 끌어 놓기 해제(selected 를 dest 아래 경로 유지, 이미 있는 파일 건너뜀) → (job_id, 취소 플래그)
+/// 작업 등록 없음 = 다른 창 작업과 동시 가능, 모달 진행 창이 끝까지 기다린다(D3.5), 결과는 hwnd 앞으로 JobEvent
+pub fn extract_for_drag(
+    hwnd: isize,
+    archive: String,
+    dest: String,
+    selected: Vec<String>,
+) -> Result<(String, std::sync::Arc<std::sync::atomic::AtomicBool>), ZipManiaError> {
+    let dll = crate::paths::sevenzip_dll_file()?;
+    let password = session_pw_get(&archive);
+    let opts = ExtractOptions {
+        archive,
+        dest,
+        keep_paths: true,
+        overwrite: OverwriteMode::Skip,
+        password,
+        selected,
+        decisions: HashMap::new(),
+    };
+    let job_id = JOBS.next_id();
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (id, flag) = (job_id.clone(), cancel.clone());
+    std::thread::spawn(move || {
+        let router = Router::new(dll);
+        let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
+        // 패닉도 결과로, 이벤트가 안 오면 진행 창의 중첩 루프가 끝나지 않는다
+        let run = std::panic::AssertUnwindSafe(|| router.for_archive(&opts.archive).extract(&opts, &mut on_progress, flag));
+        let ev = match std::panic::catch_unwind(run) {
+            Ok(result) => extract_event(&id, result),
+            Err(_) => JobEvent::Error(JobErrorEvent { job_id: id.clone(), code: "engine_error".into(), message: String::new() }),
+        };
+        jobs::post(hwnd, ev);
+    });
+    Ok((job_id, cancel))
+}
+
 fn extract_event(job_id: &str, result: ExtractResult) -> JobEvent {
     match result {
         ExtractResult::Done { status, missing, missing_total } => JobEvent::Done(JobDone {
