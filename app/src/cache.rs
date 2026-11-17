@@ -53,8 +53,25 @@ pub fn archive_hash(archive: &str) -> String {
 }
 
 /// 아카이브 전용 캐시 폴더(Ara_<랜덤>/<해시>/<압축 파일명>), 폴더 생성은 호출측
+/// 해시 = 경로 + 크기 + 수정 시각, 바뀐 아카이브(편집, 외부 변경) = 새 폴더, 옛 폴더는 종료 정리까지 그대로 (D3.14)
 pub fn archive_temp_dir(archive: &str) -> PathBuf {
-    temp_root().join(archive_hash(archive)).join(archive_folder_name(archive))
+    temp_root().join(archive_hash(&source_key(archive))).join(archive_folder_name(archive))
+}
+
+/// 캐시 키 원문, 메타데이터를 못 읽으면 경로만
+fn source_key(archive: &str) -> String {
+    let Ok(m) = std::fs::metadata(archive) else {
+        return archive.to_string();
+    };
+    let mtime = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{archive}
+{}
+{mtime}", m.len())
 }
 
 /// 내부 경로 → 안전한 상대 경로, 안전하지 않으면 None, 자체 구현 금지
@@ -108,6 +125,21 @@ mod tests {
         assert_ne!(a, b, "다른 폴더의 같은 이름이 같은 해시가 되었다");
         assert_eq!(a.len(), 16, "해시를 잘라 쓰고 있다: {a}");
         assert_eq!(a, archive_hash(r"C:\A\같은이름.zip"), "같은 경로인데 해시가 다르다");
+    }
+
+    /// 같은 경로라도 내용이 바뀐 아카이브는 다른 캐시 폴더, 옛 캐시의 낡은 파일을 열지 않게
+    #[test]
+    fn 바뀐_아카이브는_새_캐시_폴더() {
+        let dir = std::env::temp_dir().join(format!("zm_cache_key_{:016x}", random_u64()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("a.zip");
+        std::fs::write(&f, b"one").unwrap();
+        let p = f.to_string_lossy().to_string();
+        let first = archive_temp_dir(&p);
+        assert_eq!(first, archive_temp_dir(&p), "그대로인 아카이브인데 폴더가 바뀌었다");
+        std::fs::write(&f, b"two two").unwrap();
+        assert_ne!(first, archive_temp_dir(&p), "편집된 아카이브가 옛 캐시 폴더를 쓴다");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn s(inner: &str) -> Option<String> {
