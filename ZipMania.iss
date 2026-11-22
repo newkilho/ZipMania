@@ -22,7 +22,6 @@ Source: "{#MySrcDir}\zm.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}\7z.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}{#MyShellSub}\ZipManiaShell.msix"; DestDir: "{app}{#MyShellSub}"; Flags: ignoreversion
 Source: "{#MyShellDll}"; DestDir: "{app}{#MyShellSub}"; Flags: ignoreversion; Check: ShouldInstallShellDll
-Source: "{#MySrcDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 ; 첫 페이지에 그릴 앱 아이콘 - 설치되지 않고 마법사만 쓴다 (서명할 파일이 아니라 저장소에서)
 Source: "icon\ZipMania.ico"; Flags: dontcopy
 
@@ -195,6 +194,10 @@ Filename: "{app}\{#MyAppName}.exe"; Parameters: "/inst"; \
   StatusMsg: "{cm:RegisteringShell}"; Flags: runasoriginaluser runhidden waituntilterminated
 Filename: "{app}\{#MyAppName}.exe"; Flags: nowait postinstall skipifsilent runasoriginaluser; \
   Description: "{cm:MyAppName}"
+
+[InstallDelete]
+; 오픈소스 고지는 환경설정 [정보] 페이지가 보여 준다 - 1.1.0 이하가 깔아 둔 파일 정리
+Type: files; Name: "{app}\THIRD-PARTY-NOTICES.txt"
 
 [UninstallDelete]
 Name: "{app}"; Type: filesandordirs
