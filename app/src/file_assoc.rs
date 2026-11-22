@@ -24,6 +24,8 @@ pub struct AssocStatus {
     pub other: Option<String>,
     pub hard: bool,
     pub broken: bool,
+    /// 지정이 버려졌거나 후보가 여럿이라 Windows 가 앱을 묻는다(FILEASSOC.md 12.1)
+    pub stale: bool,
 }
 
 #[cfg(windows)]
@@ -218,22 +220,83 @@ mod imp {
     /// 탐색기 기본 앱이 기록되는 곳
     const FILE_EXTS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts";
 
-    /// 사용자가 고른 기본 앱 ProgID(없으면 None), Win11 = UserChoiceLatest, ProgId 가 하위 키
-    fn user_choice_progid(ext: &str) -> Option<String> {
+    /// 기본 앱 지정 하나, Windows 가 쓰는 것(Honored) / 버린 것(Stale)
+    enum Choice {
+        Honored(String),
+        Stale(String),
+    }
+
+    /// 사용자가 고른 기본 앱, 자리 = UserChoiceLatest(ProgId 가 하위 키) + 옛 UserChoice
+    /// 나중에 쓴 키가 이긴다, 같은 시각이면 Latest, 확장자에 등록 안 된 ProgID 는 Windows 가 버린다
+    /// 실측 Win11 26300(2026-11-22): Latest 는 11-16 에 일괄 기록, 선택 창은 옛 키에만 쓰고 셸은 옛 키를 따름
+    /// 사진 앱의 옛 AppX43… 처럼 빠진 ProgID 둘뿐이면 앱 선택, (FILEASSOC.md 12.1)
+    fn user_choice(ext: &str) -> Option<Choice> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let base = format!(r"{FILE_EXTS}\.{ext}");
-        let read = |path: String| -> Option<String> {
-            hkcu.open_subkey_with_flags(path, KEY_READ)
-                .ok()
-                .and_then(|k| k.get_value::<String, _>("ProgId").ok())
-                .filter(|v| !v.trim().is_empty())
+        // (ProgID, 키 기록 시각)
+        let read = |path: String| -> Option<(String, u64)> {
+            let k = hkcu.open_subkey_with_flags(path, KEY_READ).ok()?;
+            let v = k.get_value::<String, _>("ProgId").ok()?.trim().to_string();
+            let ft = k
+                .query_info()
+                .map(|i| {
+                    let t = &*i.last_write_time;
+                    (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
+                })
+                .unwrap_or(0);
+            (!v.is_empty()).then_some((v, ft))
         };
-
-        read(format!(r"{base}\UserChoiceLatest\ProgId"))
+        let latest = read(format!(r"{base}\UserChoiceLatest\ProgId"))
             // 변형 대비: UserChoiceLatest 자체에 값이 있는 경우
-            .or_else(|| read(format!(r"{base}\UserChoiceLatest")))
-            // 옛 윈도우
-            .or_else(|| read(format!(r"{base}\UserChoice")))
+            .or_else(|| read(format!(r"{base}\UserChoiceLatest")));
+        let mut found: Vec<(String, u64)> =
+            latest.into_iter().chain(read(format!(r"{base}\UserChoice"))).collect();
+        // 나중 것이 앞, 같으면 Latest(정렬 안정)
+        found.sort_by_key(|f| std::cmp::Reverse(f.1));
+        let mut stale = None;
+        for (v, _) in found {
+            if honored(ext, &v) {
+                return Some(Choice::Honored(v));
+            }
+            stale.get_or_insert(v);
+        }
+        stale.map(Choice::Stale)
+    }
+
+    /// Windows 가 받아 주는 지정인가 = ProgID 키가 있고 HKCR\.ext\OpenWithProgids 나 클래스 기본값에 있음
+    /// Applications\<exe>(찾아보기로 고른 것)는 목록에 안 오르므로 키만 있으면 된다
+    fn honored(ext: &str, pid: &str) -> bool {
+        let hkcr = RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT);
+        if hkcr.open_subkey_with_flags(pid, KEY_READ).is_err() {
+            return false;
+        }
+        if pid.to_ascii_lowercase().starts_with(r"applications\") {
+            return true;
+        }
+        class_progid(ext).eq_ignore_ascii_case(pid)
+            || hkcr
+                .open_subkey_with_flags(format!(r".{ext}\OpenWithProgids"), KEY_READ)
+                .map(|k| {
+                    k.enum_values()
+                        .filter_map(|v| v.ok())
+                        .any(|(name, _)| name.eq_ignore_ascii_case(pid))
+                })
+                .unwrap_or(false)
+    }
+
+    /// 이 확장자를 맡겠다는(OpenWithProgids, HKCR) 실재 ProgID 수, 둘 이상 + 지정·이력 없음 = Windows 가 묻는다
+    fn open_with_candidates(ext: &str) -> usize {
+        let hkcr = RegKey::predef(winreg::enums::HKEY_CLASSES_ROOT);
+        hkcr.open_subkey_with_flags(format!(r".{ext}\OpenWithProgids"), KEY_READ)
+            .map(|k| {
+                k.enum_values()
+                    .filter_map(|v| v.ok())
+                    .filter(|(name, _)| {
+                        !name.is_empty() && hkcr.open_subkey_with_flags(name, KEY_READ).is_ok()
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
     }
 
     /// 확장자 클래스 연결, HKCU → HKCR 순
@@ -296,14 +359,25 @@ mod imp {
             .open_subkey_with_flags(format!(r"Software\Classes\{pid}\shell\open\command"), KEY_READ)
             .is_ok();
         let mut broken = false;
+        let mut stale = false;
 
-        let (ours, other, hard) = match user_choice_progid(ext) {
+        let (ours, other, hard) = match user_choice(ext) {
             // 명시 지정 최우선, 우리가 아니면 등록으로 역전 불가
-            Some(choice) => {
+            Some(Choice::Honored(choice)) => {
                 let ours = choice.eq_ignore_ascii_case(&pid);
                 broken = ours && !progid_exists;
                 let other = (!ours).then(|| display_name(&choice));
                 (ours, other, !ours)
+            }
+            // 우리를 가리키는데 버려졌다 = 우리 ProgID 소실, 다시 등록하면 된다
+            Some(Choice::Stale(choice)) if choice.eq_ignore_ascii_case(&pid) => {
+                broken = true;
+                (false, None, false)
+            }
+            // 남의 옛 지정만 남음 = Windows 가 앱을 묻는다, 선택 창으로 고른다
+            Some(Choice::Stale(_)) => {
+                stale = true;
+                (false, None, true)
             }
             // 명시 지정 없으면 사용 이력, 등록으로는 못 이겨 [강제설정] 필요
             None => match open_with_mru_exe(ext) {
@@ -311,6 +385,12 @@ mod imp {
                     let ours = exe.eq_ignore_ascii_case(&our_exe_name());
                     let other = (!ours).then(|| app_display_name(&exe));
                     (ours, other, !ours)
+                }
+                // 이력도 없는데 후보가 둘 이상 = 클래스 기본값을 안 쓰고 묻는다
+                // 실측: .cbz 에 ZipMania·WorldView 둘 → 앱 선택, 하나뿐인 확장자는 클래스대로
+                None if open_with_candidates(ext) > 1 => {
+                    stale = true;
+                    (false, None, true)
                 }
                 // 이력도 없으면 클래스 연결, 등록만으로 획득 가능
                 None => {
@@ -322,7 +402,7 @@ mod imp {
             },
         };
 
-        super::AssocStatus { ext: ext.to_string(), registered, ours, other, hard, broken }
+        super::AssocStatus { ext: ext.to_string(), registered, ours, other, hard, broken, stale }
     }
 
     /// ProgID 보유 프로그램 이름, 실행 명령의 exe → 버전 리소스

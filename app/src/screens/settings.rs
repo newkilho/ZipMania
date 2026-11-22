@@ -272,6 +272,8 @@ fn sync_dom(doc: &Document<'_>, st: &State) {
                     blocked += 1;
                 }
                 let hint = match other {
+                    // 빈 이름 = 버려진 지정, Windows 가 앱을 묻는 상태(stale)
+                    Some(app) if app.is_empty() => t(st, "settings.assocStaleHint").to_string(),
                     Some(app) => t(st, "settings.assocPickerHint").replace("{app}", app),
                     None => t(st, "settings.assocBrokenHint").to_string(),
                 };
@@ -374,7 +376,9 @@ fn refresh_assoc_status(shared: &Shared) {
         st.owners.clear();
         st.broken.clear();
         for s in list {
-            if let Some(o) = s.other {
+            if s.stale {
+                st.owners.insert(s.ext.clone(), String::new());
+            } else if let Some(o) = s.other {
                 st.owners.insert(s.ext.clone(), o);
             }
             if s.broken {
