@@ -218,11 +218,10 @@ fn read_item_to(
             let Some(pw) = password else {
                 return Err(crypto::password_required());
             };
-            let mut z = crypto::ZipCrypto::new(pw.as_bytes());
             // 1차 판정, 오답도 1/256 통과 → 최종 판정은 CRC
-            if !z.check_header(&enc.verify, enc.verify_byte) {
+            let Some(z) = crypto::unlock(pw, &enc.verify, enc.verify_byte) else {
                 return Err(crypto::wrong_password());
-            }
+            };
             Some(z)
         }
     };

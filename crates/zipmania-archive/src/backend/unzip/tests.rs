@@ -1732,3 +1732,34 @@ fn 단일_항목_추출은_대상을_먼저_자르지_않는다() {
         leftover_tmp(&td.path)
     );
 }
+
+/// 국산 압축기 zip(한글 비밀번호를 CP949 바이트로 기록)을 유니코드 비밀번호로 푼다 (D3.30)
+#[test]
+fn cp949_비밀번호_zip_을_푼다() {
+    use std::io::Write;
+    use zip::unstable::write::FileOptionsExt;
+    use zip::write::SimpleFileOptions;
+    const PW: &str = "_&>괉*Game.괤@_Suite_뙗^1554_v21.1.1.쮆137_*퐰Patch_뭃%#";
+    let td = TempDir::new("pw_cp949");
+    let arc = td.s("cp949pw.zip");
+    let body = b"cp949 password body";
+    let pw_bytes = crate::names::NameEnc::Cp949.encode(PW).unwrap();
+    {
+        let mut w = zip::ZipWriter::new(fs::File::create(&arc).unwrap());
+        let opt = SimpleFileOptions::default().with_deprecated_encryption(&pw_bytes).unwrap();
+        w.start_file("a.txt", opt).unwrap();
+        w.write_all(body).unwrap();
+        w.finish().unwrap();
+    }
+    let u = Unzip::new();
+    assert_eq!(u.list(&arc, Some(PW)).unwrap().len(), 1);
+    assert!(u.test(&arc, Some(PW)).is_ok(), "무결성 테스트 실패");
+    let d = td.s("d");
+    let r = u.extract(&extract_opts(&arc, &d, Some(PW)), &mut |_| {}, no_cancel());
+    assert_eq!(ex_status(&r), "ok");
+    assert_eq!(fs::read(td.join("d/a.txt")).unwrap(), body);
+    let one = td.join("one.txt");
+    u.extract_entry_to_file(&arc, "a.txt", &one, Some(PW)).unwrap();
+    assert_eq!(fs::read(&one).unwrap(), body);
+    assert_eq!(u.read_entry_to_memory(&arc, "a.txt", Some(PW)).unwrap(), body);
+}

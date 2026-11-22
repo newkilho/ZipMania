@@ -75,6 +75,14 @@ impl ZipCrypto {
     }
 }
 
+/// 비밀번호 바이트 후보 중 검증 헤더를 통과한 첫 키, 후보 = UTF-8, CP949, 기본값 (D3.30)
+pub fn unlock(password: &str, header: &[u8], verify_byte: u8) -> Option<ZipCrypto> {
+    crate::names::password_candidates(password, &[crate::names::NameEnc::Cp949])
+        .iter()
+        .map(|b| ZipCrypto::new(b))
+        .find_map(|mut z| z.check_header(header, verify_byte).then_some(z))
+}
+
 /// 암호 필요 + 미제공
 pub fn password_required() -> ZipManiaError {
     ZipManiaError::new("password_required", "암호가 필요한 아카이브입니다.")
@@ -131,5 +139,21 @@ mod tests {
         assert!(!ZipCrypto::new(b"other").check_header(&header, 0xAB));
         // 12바이트 미만 = 판정 불가
         assert!(!ZipCrypto::new(b"test").check_header(&header[..5], 0xAB));
+    }
+
+    /// 알집 egg/alz = 한글 비밀번호를 CP949 바이트로 기록, 유니코드 비밀번호로 풀림 (D3.30)
+    #[test]
+    fn cp949_비밀번호를_푼다() {
+        const PW: &str = "_&>괉*Game.괤@_Suite_뙗^1554_v21.1.1.쮆137_*퐰Patch_뭃%#";
+        let cp949 = crate::names::NameEnc::Cp949.encode(PW).unwrap();
+        let mut plain = b"0123456789A\xAB".to_vec();
+        plain.extend_from_slice(b"egg body");
+        for key in [cp949.as_slice(), PW.as_bytes()] {
+            let cipher = encrypt(key, &plain);
+            let mut z = unlock(PW, &cipher[..12], 0xAB).expect("비밀번호 판정 실패");
+            let mut body = cipher[12..].to_vec();
+            z.decrypt(&mut body);
+            assert_eq!(body, b"egg body");
+        }
     }
 }

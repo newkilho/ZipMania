@@ -23,6 +23,8 @@ Source: "{#MySrcDir}\7z.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}{#MyShellSub}\ZipManiaShell.msix"; DestDir: "{app}{#MyShellSub}"; Flags: ignoreversion
 Source: "{#MyShellDll}"; DestDir: "{app}{#MyShellSub}"; Flags: ignoreversion; Check: ShouldInstallShellDll
 Source: "{#MySrcDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+; 첫 페이지에 그릴 앱 아이콘 - 설치되지 않고 마법사만 쓴다 (서명할 파일이 아니라 저장소에서)
+Source: "icon\ZipMania.ico"; Flags: dontcopy
 
 [Setup]
 AppId={#MyAppName}
@@ -42,7 +44,15 @@ VersionInfoCompany={#MyAppAuthor}
 VersionInfoCopyright={#MyAppAuthor}
 VersionInfoProductName={#MyAppName}
 
-WizardStyle=modern
+; Windows 다크 모드를 따라가고(dynamic), 가로줄 없이 배경 그림 한 장처럼
+WizardStyle=modern dynamic hidebevels
+; 배율별 그림 중 맞는 것을 고른다 (installer\make_back.py 가 만듦)
+WizardBackImageFile=installer\back-100.png,installer\back-125.png,installer\back-150.png,installer\back-200.png
+WizardBackImageFileDynamicDark=installer\back-dark-100.png,installer\back-dark-125.png,installer\back-dark-150.png,installer\back-dark-200.png
+WizardImageFile=
+WizardSmallImageFile=
+; 첫 페이지는 아이콘, 이름, 바탕 화면 체크 ([Code] InitializeWizard), 「설치」 를 누르면 바로 설치
+DisableWelcomePage=no
 
 ShowLanguageDialog=no
 UsePreviousLanguage=no
@@ -84,8 +94,8 @@ AppendDefaultDirName=false
 DisableReadyPage=True
 
 [Languages]
-Name: en; InfoBeforeFile: "ZipMania(en).txt"; MessagesFile: "compiler:Default.isl"
-Name: ko; InfoBeforeFile: "ZipMania(ko).txt"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: en; MessagesFile: "compiler:Default.isl"
+Name: ko; MessagesFile: "compiler:Languages\Korean.isl"
 
 [CustomMessages]
 en.MyAppName=ZipMania
@@ -101,6 +111,7 @@ ko.AppDescription=압축 프로그램
 
 [Icons]
 Name: {group}\{cm:MyAppName}; Filename: {app}\{#MyAppName}.exe
+Name: {autodesktop}\{cm:MyAppName}; Filename: {app}\{#MyAppName}.exe; Check: WantDesktopIcon
 
 [Registry]
 ; 우클릭 셸 확장의 HKLM 사본(CLSID + 핸들러 키), HKCU 는 앱이 /inst 로 쓴다(반디집과 같은 형태)
@@ -194,9 +205,77 @@ const
   SHELL_DLL_OLD   = 'ZipManiaShell.old.dll';
 
 var
+  DesktopCheck: TNewCheckBox;
   ExplorerStopped: Boolean;
   ShellDllNeeded: Boolean;
   ShellDllChecked: Boolean;
+
+// First page: hide the default image and welcome text, show icon, app name, version and
+// the desktop shortcut check (on by default, also used as-is in silent installs)
+procedure InitializeWizard;
+var
+  Page: TNewNotebookPage;
+  Icon: TBitmapImage;
+  Title, Version, Measure: TNewStaticText;
+  Size: Integer;
+begin
+  Page := WizardForm.WelcomePage;
+  WizardForm.WizardBitmapImage.Visible := False;
+  WizardForm.WelcomeLabel1.Visible := False;
+  WizardForm.WelcomeLabel2.Visible := False;
+
+  Size := ScaleX(64);
+  Icon := TBitmapImage.Create(WizardForm);
+  Icon.Parent := Page;
+  Icon.SetBounds(0, ScaleY(96), Size, Size);
+  ExtractTemporaryFile('ZipMania.ico');
+  // Empty size list = read at box size (a list shrinks it and sticks it to the left), center afterwards
+  InitializeBitmapImageFromIcon(Icon, ExpandConstant('{tmp}\ZipMania.ico'), clNone, []);
+  Icon.Left := (Page.ClientWidth - Icon.Width) div 2;
+
+  Title := TNewStaticText.Create(WizardForm);
+  Title.Parent := Page;
+  Title.AutoSize := True;
+  Title.Font.Size := 24;
+  Title.Font.Style := [fsBold];
+  Title.Caption := ExpandConstant('{cm:MyAppName}');
+  Title.Left := (Page.ClientWidth - Title.Width) div 2;
+  Title.Top := Icon.Top + Icon.Height + ScaleY(12);
+
+  Version := TNewStaticText.Create(WizardForm);
+  Version.Parent := Page;
+  Version.AutoSize := True;
+  Version.Caption := '{#MyAppVersion}';
+  Version.Left := (Page.ClientWidth - Version.Width) div 2;
+  Version.Top := Title.Top + Title.Height + ScaleY(4);
+
+  // The check box does not know its text width: measure the same text with a label, then center
+  Measure := TNewStaticText.Create(WizardForm);
+  Measure.Parent := Page;
+  Measure.AutoSize := True;
+  Measure.Caption := CustomMessage('CreateDesktopIcon');
+  DesktopCheck := TNewCheckBox.Create(WizardForm);
+  DesktopCheck.Parent := Page;
+  DesktopCheck.Caption := CustomMessage('CreateDesktopIcon');
+  DesktopCheck.Width := Measure.Width + ScaleX(24);
+  DesktopCheck.Height := ScaleY(17);
+  DesktopCheck.Left := (Page.ClientWidth - DesktopCheck.Width) div 2;
+  DesktopCheck.Top := Page.ClientHeight - DesktopCheck.Height - ScaleY(24);
+  DesktopCheck.Checked := True;
+  Measure.Free;
+end;
+
+// The next page is the install itself, so the first page button says Install
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpWelcome then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
+
+function WantDesktopIcon: Boolean;
+begin
+  Result := DesktopCheck.Checked;
+end;
 
 procedure TaskKill(FileName: String);
 var

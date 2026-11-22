@@ -88,6 +88,26 @@ impl NameEnc {
         }
     }
 
+    /// 문자열 → 바이트, 못 바꾸는 글자 있으면 None
+    pub fn encode(self, s: &str) -> Option<Vec<u8>> {
+        match self.encoding() {
+            Some(e) => {
+                let (b, _, bad) = e.encode(s);
+                (!bad).then(|| b.into_owned())
+            }
+            None => s
+                .chars()
+                .map(|c| {
+                    if c.is_ascii() {
+                        Some(c as u8)
+                    } else {
+                        CP437_HIGH.iter().position(|&h| h == c).map(|i| 0x80 + i as u8)
+                    }
+                })
+                .collect(),
+        }
+    }
+
     /// 잘못된 바이트 없이 풀리는가
     fn decodes_cleanly(self, raw: &[u8]) -> bool {
         match self.encoding() {
@@ -201,6 +221,19 @@ fn detect_with<'a>(raws: impl IntoIterator<Item = &'a [u8]>, sys: NameEnc) -> Op
     Some(guess.filter(|g| raws.iter().all(|r| g.decodes_cleanly(r))).unwrap_or(sys))
 }
 
+/// 비밀번호 → 복호에 시도할 바이트 후보, UTF-8 → encs → 기본값 순, 중복 제거 (D3.30)
+pub fn password_candidates(pw: &str, encs: &[NameEnc]) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = vec![pw.as_bytes().to_vec()];
+    for e in encs.iter().copied().chain([fallback()]) {
+        if let Some(b) = e.encode(pw) {
+            if !out.contains(&b) {
+                out.push(b);
+            }
+        }
+    }
+    out
+}
+
 static OVERRIDES: Mutex<Option<HashMap<String, NameEnc>>> = Mutex::new(None);
 
 fn key(archive: &str) -> String {
@@ -239,6 +272,23 @@ mod tests {
 
     fn enc(e: &'static Encoding, s: &str) -> Vec<u8> {
         e.encode(s).0.into_owned()
+    }
+
+    /// 사용자 문의 비밀번호, 한글 6자 모두 확장 완성형
+    const PW: &str = "_&>괉*Game.괤@_Suite_뙗^1554_v21.1.1.쮆137_*퐰Patch_뭃%#";
+
+    #[test]
+    fn 비밀번호_후보는_utf8_다음_이름_인코딩이다() {
+        let c = password_candidates(PW, &[NameEnc::Cp949]);
+        assert_eq!(c[0], PW.as_bytes());
+        assert_eq!(c[1], enc(encoding_rs::EUC_KR, PW));
+        assert!(c.len() <= 3);
+        // ASCII = 어느 인코딩이든 같은 바이트 → 후보 하나
+        assert_eq!(password_candidates("abc&>*%#", &NameEnc::ALL), vec![b"abc&>*%#".to_vec()]);
+        // 못 바꾸는 인코딩 = 후보에서 빠짐
+        assert_eq!(NameEnc::Cp437.encode("한글"), None);
+        assert_eq!(NameEnc::Cp949.encode("ภาษาไทย"), None);
+        assert_eq!(NameEnc::Cp437.encode("Ä½"), Some(vec![0x8E, 0xAB]));
     }
 
     #[test]

@@ -249,17 +249,22 @@ pub fn map_err(e: zip::result::ZipError, had_password: bool) -> ZipManiaError {
     }
 }
 
-/// 항목 1개 열기, 암호 있으면 복호화 동반
+/// 항목 1개 열기, 암호 = 바이트 후보를 차례로 시도 (D3.30)
 fn open_entry<'a>(
     ar: &'a mut Archive,
     index: usize,
     password: Option<&str>,
 ) -> Result<ZipFile<'a, BufReader<File>>, ZipManiaError> {
-    let r = match password {
-        Some(pw) => ar.by_index_decrypt(index, pw.as_bytes()),
-        None => ar.by_index(index),
+    let Some(pw) = password else {
+        return ar.by_index(index).map_err(|e| map_err(e, false));
     };
-    r.map_err(|e| map_err(e, password.is_some()))
+    let cands = crate::names::password_candidates(pw, &[ar.enc]);
+    let pick = cands
+        .iter()
+        .take(cands.len() - 1)
+        .position(|c| !matches!(ar.by_index_decrypt(index, c), Err(zip::result::ZipError::InvalidPassword)))
+        .unwrap_or(cands.len() - 1);
+    ar.by_index_decrypt(index, &cands[pick]).map_err(|e| map_err(e, true))
 }
 
 /// 항목 1개 → 메모리, limit != 0 이면 실제 출력 바이트에 상한(신고 크기는 공격자가 정함)
