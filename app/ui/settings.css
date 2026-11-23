@@ -247,4 +247,8 @@
 .settings .note.warn {
   border-inline-start-color: var(--warn-text);
   color: var(--warn-text);
+  /* One line: the blocked-types note under the association grid. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
