@@ -201,13 +201,18 @@ static std::wstring LangKey(const std::wstring& raw)
     return L"en";
 }
 
-// 설정(settings.toml)의 언어, system/누락은 OS UI 언어, 표에 없으면 영어
+// 설정 파일 = 앱 실행 파일 옆 ZipMania.toml(settings.rs 의 FILE_NAME 과 같은 이름 — 한쪽만 변경 금지)
+static std::wstring SettingsPath()
+{
+    return ParentDir(ExePath()) + L"\\ZipMania.toml";
+}
+
+// 설정(ZipMania.toml)의 언어, system/누락은 OS UI 언어, 표에 없으면 영어
 static const MenuText& MenuTextForUi()
 {
     std::wstring lang;
     {
-        // 설정 = 앱 실행 파일 옆(settings.rs 의 settings_file 과 같은 규칙 — 한쪽만 변경 금지)
-        std::wstring path = ParentDir(ExePath()) + L"\\settings.toml";
+        std::wstring path = SettingsPath();
         FILE* f = _wfopen(path.c_str(), L"rb");
         if (f)
         {
@@ -238,10 +243,10 @@ static const MenuText& MenuTextForUi()
     return kMenuTexts[0].text;
 }
 
-// 설정(settings.toml)의 shell_menu_cascade, 레거시 메뉴를 하위 메뉴로 펼칠지, 누락 = 평면 (D3.23)
+// 설정(ZipMania.toml)의 shell_menu_cascade, 레거시 메뉴를 하위 메뉴로 펼칠지, 누락 = 평면 (D3.23)
 static bool CascadeMenu()
 {
-    std::wstring path = ParentDir(ExePath()) + L"\\settings.toml";
+    std::wstring path = SettingsPath();
     FILE* f = _wfopen(path.c_str(), L"rb");
     if (!f) return false;
     bool on = false;
@@ -258,11 +263,11 @@ static bool CascadeMenu()
     return on;
 }
 
-// 설정(settings.toml)의 shell_integration, false 면 메뉴 없음, 누락 = 켜짐
+// 설정(ZipMania.toml)의 shell_integration, false 면 메뉴 없음, 누락 = 켜짐
 // 비승격 앱이 끄기에서 지우지 못한 HKLM 등록 대비 (D3.7)
 static bool ShellIntegration()
 {
-    std::wstring path = ParentDir(ExePath()) + L"\\settings.toml";
+    std::wstring path = SettingsPath();
     FILE* f = _wfopen(path.c_str(), L"rb");
     if (!f) return true;
     bool on = true;

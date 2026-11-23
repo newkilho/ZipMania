@@ -1,4 +1,4 @@
-//! 설정 TOML 로드, 저장(exe 옆 settings.toml), 테마, 언어, 해제 기본값, 최근 파일
+//! 설정 TOML 로드, 저장(exe 옆 ZipMania.toml), 테마, 언어, 해제 기본값, 최근 파일
 //! 없음과 판독 실패를 구분해 통지(load_at_checked)
 
 
@@ -54,22 +54,42 @@ impl Default for Settings {
     }
 }
 
-/// 설정 파일 경로, macOS = ~/Library/Application Support/ZipMania/settings.toml(번들 안은 서명이 깨짐) (D3.22)
+/// 설정 파일 이름, 셸 확장 C++ 도 같은 이름 — 아래 테스트가 대조
+const FILE_NAME: &str = "ZipMania.toml";
+/// 1.1.1 까지의 이름
+const OLD_FILE_NAME: &str = "settings.toml";
+
+/// 설정 폴더, macOS = ~/Library/Application Support/ZipMania(번들 안은 서명이 깨짐) (D3.22)
 #[cfg(target_os = "macos")]
-fn settings_file() -> Result<PathBuf, String> {
+fn settings_dir() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or_else(|| "HOME 이 없습니다".to_string())?;
     let dir = PathBuf::from(home).join("Library").join("Application Support").join("ZipMania");
     std::fs::create_dir_all(&dir).map_err(|e| format!("설정 폴더를 만들지 못했습니다({}): {e}", dir.display()))?;
-    Ok(dir.join("settings.toml"))
+    Ok(dir)
 }
 
-/// 설정 파일 경로 = exe 옆 settings.toml(%APPDATA% 아님), 셸 확장 C++ 도 같은 규칙 — 아래 테스트가 대조
+/// 설정 폴더 = exe 옆(%APPDATA% 아님)
 #[cfg(not(target_os = "macos"))]
-fn settings_file() -> Result<PathBuf, String> {
+fn settings_dir() -> Result<PathBuf, String> {
     let exe =
         std::env::current_exe().map_err(|e| format!("실행 파일 경로를 찾지 못했습니다: {e}"))?;
     let dir = exe.parent().ok_or_else(|| "실행 파일 폴더를 찾지 못했습니다".to_string())?;
-    Ok(dir.join("settings.toml"))
+    Ok(dir.to_path_buf())
+}
+
+/// 설정 파일 경로
+fn settings_file() -> Result<PathBuf, String> {
+    Ok(migrate(&settings_dir()?))
+}
+
+/// 옛 settings.toml → ZipMania.toml 이름 바꾸기(새 파일이 없을 때만), 옮기지 못하면 옛 파일 경로
+fn migrate(dir: &std::path::Path) -> PathBuf {
+    let path = dir.join(FILE_NAME);
+    let old = dir.join(OLD_FILE_NAME);
+    if !path.exists() && old.exists() && fs::rename(&old, &path).is_err() {
+        return old;
+    }
+    path
 }
 
 /// 설정 파일 경로(설치/제거 훅 포함 모든 호출부)
@@ -169,14 +189,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 셸 확장(C++)도 같은 규칙으로 설정 파일 탐색 — 실행 파일 옆의 settings.toml
+    /// 셸 확장(C++)도 같은 규칙으로 설정 파일 탐색 — 실행 파일 옆의 ZipMania.toml
     #[test]
     fn 셸확장도_실행파일_옆_설정을_읽는다() {
         let src = include_str!("../../shellext/ZipManiaShell.cpp");
         assert!(
-            src.contains(r#"ParentDir(ExePath()) + L"\\settings.toml""#),
-            "ZipManiaShell.cpp 가 실행 파일 옆의 settings.toml 을 읽지 않는다"
+            src.contains(&format!(r#"ParentDir(ExePath()) + L"\\{}""#, super::FILE_NAME)),
+            "ZipManiaShell.cpp 가 실행 파일 옆의 {} 을 읽지 않는다",
+            super::FILE_NAME
         );
+        assert!(!src.contains(super::OLD_FILE_NAME), "ZipManiaShell.cpp 에 옛 설정 이름이 남아 있다");
         assert!(
             !src.contains("RoamingAppData"),
             "ZipManiaShell.cpp 에 옛 %APPDATA% 경로가 남아 있다"
@@ -220,6 +242,29 @@ mod tests {
         let path = dir.join("settings.toml");
         std::fs::write(&path, "language = \"zh\"\n").unwrap();
         assert_eq!(super::load_at(&path).language, "zh-Hans");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 옛 settings.toml 은 새 이름으로 옮기고, 새 파일이 있으면 건드리지 않는다
+    #[test]
+    fn 옛_설정_파일을_새_이름으로_옮긴다() {
+        let dir = std::env::temp_dir().join(format!("zipmania_migrate_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join(super::OLD_FILE_NAME);
+        let new = dir.join(super::FILE_NAME);
+
+        assert_eq!(super::migrate(&dir), new, "둘 다 없으면 새 이름");
+        std::fs::write(&old, "language = \"ko\"\n").unwrap();
+        assert_eq!(super::migrate(&dir), new);
+        assert!(!old.exists(), "옛 파일이 남았다");
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "language = \"ko\"\n");
+
+        std::fs::write(&old, "language = \"en\"\n").unwrap();
+        assert_eq!(super::migrate(&dir), new);
+        assert!(old.exists(), "새 파일이 있는데 옛 파일을 옮겼다");
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "language = \"ko\"\n", "새 파일을 덮었다");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

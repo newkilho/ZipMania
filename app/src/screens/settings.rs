@@ -1,5 +1,5 @@
 //! 환경설정 창, 좌측 카테고리 + 우측 콘텐츠 + [초기화]/[닫기], 바꾸는 즉시 저장 + 전 창 통지
-//! 값의 정본은 settings.toml, 저장 직전에 파일을 다시 읽어 이 창이 편집하지 않는 필드를 보존
+//! 값의 정본은 ZipMania.toml, 저장 직전에 파일을 다시 읽어 이 창이 편집하지 않는 필드를 보존
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -337,7 +337,7 @@ fn persist(doc: &Document<'_>, shared: &Shared) {
         let st = shared.borrow();
         let (mut s, trusted) = settings::load_checked();
         if !trusted {
-            (s, Some("settings.toml 을 읽지 못해 저장하지 않았습니다".to_string()))
+            (s, Some("ZipMania.toml 을 읽지 못해 저장하지 않았습니다".to_string()))
         } else {
             s.theme = st.theme.clone();
             s.language = st.language.clone();
@@ -556,7 +556,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             sync_dom(&doc, &sh.borrow());
         });
     }
-    // 우클릭 메뉴 모양, 셸 확장 DLL 이 메뉴를 열 때마다 settings.toml 에서 읽음
+    // 우클릭 메뉴 모양, 셸 확장 DLL 이 메뉴를 열 때마다 ZipMania.toml 에서 읽음
     if let Some(sel) = doc.get_element_by_id("shell-menu-style") {
         let sh = shared.clone();
         sel.on("change", move |ev| {

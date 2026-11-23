@@ -115,7 +115,7 @@ Name: {autodesktop}\{cm:MyAppName}; Filename: {app}\{#MyAppName}.exe; Check: Wan
 [Registry]
 ; 우클릭 셸 확장의 HKLM 사본(CLSID + 핸들러 키), HKCU 는 앱이 /inst 로 쓴다(반디집과 같은 형태)
 ; 승격 탐색기(UAC 해제, 내장 Administrator)는 HKCU 등록을 읽지 않는다
-; 앱이 통합을 끄면 DLL 이 settings.toml 의 shell_integration 을 보고 메뉴를 거른다(비승격 앱은 이 키를 못 지운다)
+; 앱이 통합을 끄면 DLL 이 ZipMania.toml 의 shell_integration 을 보고 메뉴를 거른다(비승격 앱은 이 키를 못 지운다)
 ; CLSID 는 app\src\shell_reg.rs 의 CLSID_MENU, 중괄호는 {{ 로 이스케이프
 Root: "HKLM"; Subkey: "Software\Classes\CLSID\{{02BEA257-B0A9-4B99-9A99-F3F61885D771}"; ValueType: string; ValueName: ""; ValueData: "ZipMania Shell Menu"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\CLSID\{{02BEA257-B0A9-4B99-9A99-F3F61885D771}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\shell\x64\ZipManiaShell.dll"

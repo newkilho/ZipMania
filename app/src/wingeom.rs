@@ -1,4 +1,4 @@
-//! 메인 창/뷰어 창 크기 기억, 정본은 settings.toml, 기록은 창이 파괴될 때 1회
+//! 메인 창/뷰어 창 크기 기억, 정본은 ZipMania.toml, 기록은 창이 파괴될 때 1회
 //! 압축/해제 창 제외, 진행↔폼 전환이 FORM_SIZE 로 크기를 되돌린다(D3.4)
 
 use crate::settings::Settings;

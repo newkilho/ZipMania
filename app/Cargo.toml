@@ -25,7 +25,7 @@ zipmania-i18n = { path = "../crates/zipmania-i18n" }
 kilhoui = { path = "../../../../Component/C/KilhoUI/bindings/rust/kilhoui", features = ["static"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# 앱 설정(settings.toml) 직렬화 — 사람이 읽기 좋은 config 저장용.
+# 앱 설정(ZipMania.toml) 직렬화 — 사람이 읽기 좋은 config 저장용.
 toml = "0.8"
 # 파일 목록의 실제 시스템 아이콘 추출용. Windows Shell/GDI API + PNG 인코딩.
 png = "0.17"
