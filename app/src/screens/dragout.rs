@@ -129,7 +129,7 @@ impl wnd::Handler for Handler {
     }
 
     fn settings_changed(&self, win: &Window, s: &settings::Settings) {
-        ui::apply_theme(&win.view, &ui::DRAGOUT, ui::is_dark(&s.theme));
+        ui::apply_theme(&win.view, &ui::DRAGOUT, ui::theme(&s.theme));
     }
 }
 
@@ -137,7 +137,7 @@ fn render(win: &Window, shared: &Shared) {
     let lang = shared.borrow().lang.clone();
     let _ = win.view.load_html(&ui::html(&ui::DRAGOUT, &lang));
     ui::apply_dir(&win.view, &lang);
-    ui::apply_theme(&win.view, &ui::DRAGOUT, ui::is_dark(&settings::load().theme));
+    ui::apply_theme(&win.view, &ui::DRAGOUT, ui::theme(&settings::load().theme));
     let doc = win.view.document();
     let hwnd = win.hwnd;
     if let Some(b) = doc.get_element_by_id("btn-job-cancel") {

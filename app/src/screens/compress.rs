@@ -508,7 +508,7 @@ impl wnd::Handler for Handler {
     }
 
     fn settings_changed(&self, win: &Window, s: &settings::Settings) {
-        ui::apply_theme(&win.view, &ui::COMPRESS, ui::is_dark(&s.theme));
+        ui::apply_theme(&win.view, &ui::COMPRESS, ui::theme(&s.theme));
     }
 
     fn files_dropped(&self, _win: &Window, paths: Vec<String>) {
@@ -637,13 +637,13 @@ fn retarget_output(output: &str, format: &str) -> String {
 // ── 화면 ──────────────────────────────────────────────────
 
 fn render(win: &Window, shared: &Shared) {
-    let (src, dark) = {
+    let (src, theme) = {
         let st = shared.borrow();
-        (ui::html(&ui::COMPRESS, &st.lang), ui::is_dark(&settings::load().theme))
+        (ui::html(&ui::COMPRESS, &st.lang), ui::theme(&settings::load().theme))
     };
     let _ = win.view.load_html(&src);
     ui::apply_dir(&win.view, &shared.borrow().lang);
-    ui::apply_theme(&win.view, &ui::COMPRESS, dark);
+    ui::apply_theme(&win.view, &ui::COMPRESS, theme);
     let doc = win.view.document();
     render_rows(&doc, shared);
     sync_form(&doc, &shared.borrow());

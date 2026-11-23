@@ -132,7 +132,7 @@ impl wnd::Handler for Handler {
         let theme = self.state.borrow().theme.clone();
         if theme != s.theme {
             self.state.borrow_mut().theme = s.theme.clone();
-            ui::apply_theme(&win.view, &ui::SETTINGS, ui::is_dark(&s.theme));
+            ui::apply_theme(&win.view, &ui::SETTINGS, ui::theme(&s.theme));
         }
     }
 }
@@ -212,14 +212,14 @@ fn notices_html() -> String {
 
 /// 문서 적재 + 값 반영 + 리스너, 언어가 바뀌면 통째로 다시
 fn render(win: &Window, shared: &Shared) {
-    let (src, dark, title) = {
+    let (src, theme, title) = {
         let st = shared.borrow();
-        (html(&st), ui::is_dark(&st.theme), t(&st, "settings.title").to_string())
+        (html(&st), ui::theme(&st.theme), t(&st, "settings.title").to_string())
     };
     win.set_title(&title);
     let _ = win.view.load_html(&src);
     ui::apply_dir(&win.view, &shared.borrow().lang);
-    ui::apply_theme(&win.view, &ui::SETTINGS, dark);
+    ui::apply_theme(&win.view, &ui::SETTINGS, theme);
     let doc = win.view.document();
     sync_dom(&doc, &shared.borrow());
     wire(doc, shared);
@@ -500,7 +500,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
                 st.hwnd
             };
             if let Some(w) = wnd::get(hwnd) {
-                ui::apply_theme(&w.view, &ui::SETTINGS, ui::is_dark(&v));
+                ui::apply_theme(&w.view, &ui::SETTINGS, ui::theme(&v));
             }
             sync_dom(&doc, &sh.borrow());
             persist(&doc, &sh);

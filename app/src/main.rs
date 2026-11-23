@@ -38,6 +38,7 @@ mod shell_reg;
 mod shelldrag;
 mod sysicon;
 mod text;
+mod theme;
 mod ui;
 mod update;
 mod wingeom;

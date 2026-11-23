@@ -1,6 +1,7 @@
-//! 화면 자원 조립, 시트 = style.css + 화면.css + skin/<테마>.css 한 장, HTML = 조각 끼우기 + {{키}} 치환 (D3.19)
+//! 화면 자원 조립, 시트 = style.css + 화면.css + skin/<테마>.css + 프리셋 덮어쓰기 한 장, HTML = 조각 끼우기 + {{키}} 치환 (D3.19)
 //! 파일은 전부 include_str 로 exe 안, 실행 위치에 기대지 않음
 
+use crate::theme::Preset;
 use kilhoui::View;
 
 const STYLE: &str = include_str!("../ui/style.css");
@@ -42,13 +43,9 @@ pub const MAIN: Screen = Screen {
     css: &[include_str!("../ui/main.css")],
 };
 
-/// 설정의 theme(system/light/dark) → 실제 다크 여부
-pub fn is_dark(theme: &str) -> bool {
-    match theme {
-        "dark" => true,
-        "light" => false,
-        _ => os_dark_theme(),
-    }
+/// 설정의 theme 이름 → 프리셋, system = OS 앱 테마
+pub fn theme(name: &str) -> &'static Preset {
+    crate::theme::preset(name, os_dark_theme())
 }
 
 /// OS 앱 테마(HKCU Personalize AppsUseLightTheme), 못 읽으면 라이트
@@ -67,9 +64,9 @@ pub fn os_dark_theme() -> bool {
     false
 }
 
-/// 시트 한 장, 순서가 우선순위: 구조 → 화면 → 스킨 변수
-pub fn stylesheet(screen: &Screen, dark: bool) -> String {
-    let skin = if dark { SKIN_DARK } else { SKIN_LIGHT };
+/// 시트 한 장, 순서가 우선순위: 구조 → 화면 → 스킨 변수 → 프리셋 덮어쓰기
+pub fn stylesheet(screen: &Screen, theme: &Preset) -> String {
+    let skin = if theme.dark { SKIN_DARK } else { SKIN_LIGHT };
     let mut s = String::with_capacity(STYLE.len() + skin.len() + 4096);
     s.push_str(STYLE);
     for css in screen.css {
@@ -78,13 +75,15 @@ pub fn stylesheet(screen: &Screen, dark: bool) -> String {
     }
     s.push('\n');
     s.push_str(skin);
+    s.push_str(&crate::theme::overrides(theme));
     s
 }
 
 /// 테마 적용, DOM 유지(load_css 는 입력값을 남긴다), data-theme 은 CSS 의 테마 한정 규칙용
-pub fn apply_theme(view: &View, screen: &Screen, dark: bool) {
+pub fn apply_theme(view: &View, screen: &Screen, theme: &Preset) {
+    let dark = theme.dark;
     klib_caption::set_theme(dark);
-    let _ = view.load_css(&stylesheet(screen, dark));
+    let _ = view.load_css(&stylesheet(screen, theme));
     let doc = view.document();
     doc.set_media(dark, false);
     let _ = doc.root().set_attribute("data-theme", if dark { "dark" } else { "light" });

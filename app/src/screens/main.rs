@@ -687,7 +687,7 @@ impl wnd::Handler for Handler {
             render(win, &self.state);
             sync_title(&self.state);
         } else if theme_changed {
-            ui::apply_theme(&win.view, &ui::MAIN, ui::is_dark(&s.theme));
+            ui::apply_theme(&win.view, &ui::MAIN, ui::theme(&s.theme));
         }
         if self.state.borrow().is_main {
             assoc_refresh(&self.state);
@@ -775,13 +775,13 @@ fn with_doc(shared: &Shared, f: impl FnOnce(&Document<'_>, &Shared)) {
 // ── 렌더 ─────────────────────────────────────────────
 
 fn render(win: &Window, shared: &Shared) {
-    let (src, dark) = {
+    let (src, theme) = {
         let st = shared.borrow();
-        (ui::html(&ui::MAIN, &st.lang), ui::is_dark(&st.theme))
+        (ui::html(&ui::MAIN, &st.lang), ui::theme(&st.theme))
     };
     let _ = win.view.load_html(&src);
     ui::apply_dir(&win.view, &shared.borrow().lang);
-    ui::apply_theme(&win.view, &ui::MAIN, dark);
+    ui::apply_theme(&win.view, &ui::MAIN, theme);
     {
         let mut st = shared.borrow_mut();
         st.list.row_h = 0.0;

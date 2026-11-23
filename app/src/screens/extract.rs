@@ -326,7 +326,7 @@ impl wnd::Handler for Handler {
     }
 
     fn settings_changed(&self, win: &Window, s: &settings::Settings) {
-        ui::apply_theme(&win.view, &ui::EXTRACT, ui::is_dark(&s.theme));
+        ui::apply_theme(&win.view, &ui::EXTRACT, ui::theme(&s.theme));
     }
 }
 
@@ -421,13 +421,13 @@ fn is_ancestor(anc: &str, desc: &str) -> bool {
 
 /// 문서 적재 + 폴더 브라우저 채우기 + 리스너
 fn render(win: &Window, shared: &Shared) {
-    let (src, dark) = {
+    let (src, theme) = {
         let st = shared.borrow();
-        (ui::html(&ui::EXTRACT, &st.lang), ui::is_dark(&settings::load().theme))
+        (ui::html(&ui::EXTRACT, &st.lang), ui::theme(&settings::load().theme))
     };
     let _ = win.view.load_html(&src);
     ui::apply_dir(&win.view, &shared.borrow().lang);
-    ui::apply_theme(&win.view, &ui::EXTRACT, dark);
+    ui::apply_theme(&win.view, &ui::EXTRACT, theme);
     let doc = win.view.document();
     load_browser(&doc, shared);
     wire(doc, shared);
