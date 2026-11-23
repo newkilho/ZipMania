@@ -156,6 +156,8 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  /* Badge height, so a row keeps its height when the badge is hidden. */
+  min-height: 20px;
 }
 
 /* Fixed name width so badges line up across rows (.7z vs .bz2). */
@@ -171,8 +173,10 @@
   border-radius: 3px;
   background: var(--alert-bg);
   color: var(--alert-text);
+  box-sizing: border-box;
+  height: 20px;
   font-size: 11px;
-  line-height: 1.6;
+  line-height: 18px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
