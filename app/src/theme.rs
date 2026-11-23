@@ -60,11 +60,24 @@ pub const PRESETS: &[Preset] = &[
     },
 ];
 
+/// 스킨 CSS 의 툴바 맨 위 색, 라이트 = --toolbar-deep, 다크 = --surface
+const SKIN_LIGHT_TOOLBAR: u32 = 0x2563eb;
+const SKIN_DARK_TOOLBAR: u32 = 0x252526;
+
 impl Preset {
-    /// 캡션 바탕 = 프리셋 바탕, 라이트/다크는 None(Windows 기본 캡션)
-    pub fn caption(&self) -> Option<u32> {
-        self.ui.as_ref().map(|u| u.bg)
+    /// 캡션 바탕 = 툴바 맨 위 색(라이트 계열 물결 그라데이션 시작, 다크 계열 surface)
+    pub fn caption(&self) -> u32 {
+        match (&self.ui, self.dark) {
+            (None, false) => SKIN_LIGHT_TOOLBAR,
+            (None, true) => SKIN_DARK_TOOLBAR,
+            (Some(_), false) => toolbar_deep(self.accent),
+            (Some(u), true) => u.surface,
+        }
     }
+}
+
+fn toolbar_deep(accent: u32) -> u32 {
+    mix(accent, 0x000000, 0.18)
 }
 
 /// 설정의 theme 이름 → 프리셋, system 과 모르는 이름은 OS 다크 여부로 light/dark
@@ -113,7 +126,7 @@ pub fn overrides(p: &Preset) -> String {
     if !p.dark {
         // 라이트 툴바 물결 = 강조색 계열
         v.extend([
-            ("toolbar-deep", mix(acc, 0x000000, 0.18)),
+            ("toolbar-deep", toolbar_deep(acc)),
             ("toolbar-shallow", mix(acc, 0xffffff, 0.3)),
             ("toolbar-foam", mix(acc, 0xffffff, 0.7)),
             ("toolbar-ink", mix(acc, 0x000000, 0.6)),
@@ -148,6 +161,18 @@ mod tests {
         let c = overrides(preset("sepia", false));
         assert!(c.contains("--accent: #b5651d;") && c.contains("--bg: #f8f1e3;") && c.contains("--toolbar-deep:"));
         assert!(!overrides(preset("midnight", true)).contains("--toolbar-deep:"));
+    }
+
+    #[test]
+    fn 캡션은_툴바_색이다() {
+        let light = include_str!("../../skin/default/light.css");
+        let dark = include_str!("../../skin/default/dark.css");
+        assert!(light.contains(&format!("--toolbar-deep: {};", hex(SKIN_LIGHT_TOOLBAR))));
+        assert!(dark.contains(&format!("--surface: {};", hex(SKIN_DARK_TOOLBAR))));
+        assert!(dark.contains("--toolbar-bg: var(--surface);"));
+        let sepia = preset("sepia", false);
+        assert!(overrides(sepia).contains(&format!("--toolbar-deep: {};", hex(sepia.caption()))));
+        assert_eq!(preset("midnight", true).caption(), 0x151e33);
     }
 
     #[test]
