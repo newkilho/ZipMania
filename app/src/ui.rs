@@ -83,6 +83,7 @@ pub fn stylesheet(screen: &Screen, theme: &Preset) -> String {
 pub fn apply_theme(view: &View, screen: &Screen, theme: &Preset) {
     let dark = theme.dark;
     klib_caption::set_theme(dark);
+    crate::wnd::set_caption_color(theme.caption());
     let _ = view.load_css(&stylesheet(screen, theme));
     let doc = view.document();
     doc.set_media(dark, false);

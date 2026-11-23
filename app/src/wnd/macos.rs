@@ -374,7 +374,11 @@ pub fn set_rtl(rtl: bool) {
 }
 
 /// 앱 객체 준비(보통 앱, 메뉴 막대, 앱 대리자), 창을 만들기 전에 한 번
+/// 캡션 바탕, macOS = 타이틀바가 앱 외관을 따르므로 할 일 없음
+pub fn set_caption_color(_color: Option<u32>) {}
+
 pub fn init_process() {
+    klib_caption::set_style(klib_caption::Style::Windows);
     let mtm = mtm();
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);

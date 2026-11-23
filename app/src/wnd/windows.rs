@@ -45,6 +45,7 @@ thread_local! {
     static RTL: Cell<bool> = const { Cell::new(false) };
     static WINDOWS: RefCell<HashMap<isize, Rc<Window>>> = RefCell::new(HashMap::new());
     static CLASSES: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    static CAPTION_COLOR: Cell<Option<u32>> = const { Cell::new(None) };
 }
 
 /// 글 방향(앱 전체) = 캡션 거울 + 팝업 메뉴 거울
@@ -53,8 +54,20 @@ pub fn set_rtl(rtl: bool) {
     klib_caption::set_rtl(rtl);
 }
 
-/// 프로세스 DPI 인식(Per-Monitor V2) + UI 스레드 STA(파일 대화상자, 셸 드래그), 창을 만들기 전에 한 번
+/// 캡션 바탕(앱 전체, None = Windows 기본 라이트/다크), 열린 창 전부 + 이후 창
+pub fn set_caption_color(color: Option<u32>) {
+    if CAPTION_COLOR.with(|c| c.replace(color)) == color {
+        return;
+    }
+    let wins: Vec<Rc<Window>> = WINDOWS.with(|w| w.borrow().values().cloned().collect());
+    for w in wins {
+        w.caption.set_options(klib_caption::Options { caption_color: color, ..w.cap_opts });
+    }
+}
+
+/// 프로세스 DPI 인식(Per-Monitor V2) + UI 스레드 STA(파일 대화상자, 셸 드래그) + 캡션 Windows 기본 모양, 창을 만들기 전에 한 번
 pub fn init_process() {
+    klib_caption::set_style(klib_caption::Style::Windows);
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = OleInitialize(None);
@@ -115,6 +128,7 @@ pub fn create(spec: &Spec, handler: Option<Box<dyn Handler>>) -> Rc<Window> {
         minimize: !spec.dialog,
         maximize: !spec.dialog && spec.resizable,
         show_icon: !spec.dialog,
+        caption_color: CAPTION_COLOR.with(|c| c.get()),
         ..Default::default()
     };
     let hwnd = unsafe {

@@ -60,6 +60,13 @@ pub const PRESETS: &[Preset] = &[
     },
 ];
 
+impl Preset {
+    /// 캡션 바탕 = 프리셋 바탕, 라이트/다크는 None(Windows 기본 캡션)
+    pub fn caption(&self) -> Option<u32> {
+        self.ui.as_ref().map(|u| u.bg)
+    }
+}
+
 /// 설정의 theme 이름 → 프리셋, system 과 모르는 이름은 OS 다크 여부로 light/dark
 pub fn preset(id: &str, system_dark: bool) -> &'static Preset {
     PRESETS
