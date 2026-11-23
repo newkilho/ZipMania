@@ -64,16 +64,13 @@ pub const PRESETS: &[Preset] = &[
 const SKIN_LIGHT_TOOLBAR: u32 = 0x2563eb;
 const SKIN_DARK_TOOLBAR: u32 = 0x252526;
 
-/// 라이트 툴바 위 가장자리에서 가장 밝은 곳(x 12%)의 흰빛 비율, light.css 의 radial-gradient(ellipse at 12% -30%, 45% → 60%)
-const LIGHT_TOOLBAR_HIGHLIGHT: f32 = 0.33;
-
 impl Preset {
-    /// 캡션 바탕 = 툴바 위 가장자리의 가장 밝은 색(라이트 계열 = 물결 시작색 + 흰빛, 다크 계열 surface)
+    /// 캡션 바탕 = 툴바 맨 위 색(라이트 계열 물결 그라데이션 시작, 다크 계열 surface)
     pub fn caption(&self) -> u32 {
         match (&self.ui, self.dark) {
-            (None, false) => mix(SKIN_LIGHT_TOOLBAR, 0xffffff, LIGHT_TOOLBAR_HIGHLIGHT),
+            (None, false) => SKIN_LIGHT_TOOLBAR,
             (None, true) => SKIN_DARK_TOOLBAR,
-            (Some(_), false) => mix(toolbar_deep(self.accent), 0xffffff, LIGHT_TOOLBAR_HIGHLIGHT),
+            (Some(_), false) => toolbar_deep(self.accent),
             (Some(u), true) => u.surface,
         }
     }
@@ -173,11 +170,8 @@ mod tests {
         assert!(light.contains(&format!("--toolbar-deep: {};", hex(SKIN_LIGHT_TOOLBAR))));
         assert!(dark.contains(&format!("--surface: {};", hex(SKIN_DARK_TOOLBAR))));
         assert!(dark.contains("--toolbar-bg: var(--surface);"));
-        assert!(light.contains("radial-gradient(ellipse at 12% -30%, rgb(255 255 255 / 45%) 0%, rgb(255 255 255 / 0%) 60%)"));
         let sepia = preset("sepia", false);
-        let deep = toolbar_deep(sepia.accent);
-        assert!(overrides(sepia).contains(&format!("--toolbar-deep: {};", hex(deep))));
-        assert_eq!(sepia.caption(), mix(deep, 0xffffff, LIGHT_TOOLBAR_HIGHLIGHT));
+        assert!(overrides(sepia).contains(&format!("--toolbar-deep: {};", hex(sepia.caption()))));
         assert_eq!(preset("midnight", true).caption(), 0x151e33);
     }
 
