@@ -1413,7 +1413,7 @@ checksum = "34b31d188d9d685a4f9c7b46d6e36631b07058d2cfe190267adce54dc230bf12"
 
 [[package]]
 name = "zm"
-version = "2026.10.12"
+version = "2026.11.24"
 dependencies = [
  "tauri-winres",
 ]
