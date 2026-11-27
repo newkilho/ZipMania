@@ -67,7 +67,7 @@
         <!--@/win-->
       </div>
 
-      <div class="pane hidden" data-pane="extract">
+      <div class="pane" hidden data-pane="extract">
         <label class="row">
           <span class="label">{{settings.extractCreateSubfolder}}</span>
           <input type="checkbox" id="x-subfolder">
@@ -87,20 +87,20 @@
       </div>
 
       <!--@win-->
-      <div class="pane assoc hidden" data-pane="fileAssoc">
+      <div class="pane assoc" hidden data-pane="fileAssoc">
         <p class="desc">{{settings.assocDesc}}</p>
         <label class="check all"><input type="checkbox" id="assoc-all"> {{settings.assocSelectAll}}</label>
         <div class="ext-grid" id="ext-grid">
           <!--@assoc-rows-->
         </div>
-        <p class="note warn hidden" id="assoc-blocked"></p>
+        <p class="note warn" hidden id="assoc-blocked"></p>
         <div>
           <button class="btn" id="btn-defaults">{{settings.assocOpenDefaults}}</button>
         </div>
       </div>
       <!--@/win-->
 
-      <div class="pane about hidden" data-pane="about">
+      <div class="pane about" hidden data-pane="about">
         <div class="app-id">
           <img class="app-icon" src="app-icon.png" alt="">
           <span class="app-name">{{app.name}}</span>
@@ -123,7 +123,7 @@
         <pre class="notices" dir="ltr"><!--@notices--></pre>
       </div>
 
-      <div class="error hidden" id="error"></div>
+      <div class="error" hidden id="error"></div>
       </div>
     </section>
   </div>

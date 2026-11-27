@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use kilhoui::{key, mods, Document, Element};
+use klib_dom as dom;
 use crate::wnd::{HWND, LPARAM, WPARAM};
 use zipmania_archive::{ArchiveEntry, ScanEntry, TestEntry};
 
@@ -818,55 +819,37 @@ fn refresh_all(doc: &Document<'_>, shared: &Shared) {
     update_preview(doc, shared);
 }
 
-fn set_hidden(doc: &Document<'_>, id: &str, hidden: bool) {
-    if let Some(e) = doc.get_element_by_id(id) {
-        e.class_list().set("hidden", hidden);
-    }
-}
-
-fn set_text(doc: &Document<'_>, id: &str, text: &str) {
-    if let Some(e) = doc.get_element_by_id(id) {
-        let _ = e.set_text_content(text);
-    }
-}
-
-fn set_disabled(doc: &Document<'_>, id: &str, disabled: bool) {
-    if let Some(e) = doc.get_element_by_id(id) {
-        e.set_disabled(disabled);
-    }
-}
-
 /// 아카이브 유무에 따라 작업 영역/빈 화면
 fn render_screen(doc: &Document<'_>, st: &State) {
     let open = st.archive.is_some();
-    set_hidden(doc, "workspace", !open);
-    set_hidden(doc, "empty", open);
+    dom::show(*doc, "workspace", open);
+    dom::show(*doc, "empty", !open);
 }
 
 fn render_toolbar(doc: &Document<'_>, st: &State) {
     let open = st.archive.is_some();
     let busy = st.busy();
     let editable = st.can_edit();
-    set_disabled(doc, "tb-open", busy);
-    set_disabled(doc, "tb-extract", !open || busy);
-    set_disabled(doc, "tb-new", busy);
-    set_disabled(doc, "tb-add", !editable || busy);
-    set_disabled(doc, "tb-remove", !editable || busy || st.selected.is_empty());
-    set_disabled(doc, "tb-test", !open || busy);
-    set_disabled(doc, "tb-scan", !open || busy);
-    set_disabled(doc, "tb-flat", !open || !st.has_folders());
+    dom::set_disabled(*doc, "tb-open", busy);
+    dom::set_disabled(*doc, "tb-extract", !open || busy);
+    dom::set_disabled(*doc, "tb-new", busy);
+    dom::set_disabled(*doc, "tb-add", !editable || busy);
+    dom::set_disabled(*doc, "tb-remove", !editable || busy || st.selected.is_empty());
+    dom::set_disabled(*doc, "tb-test", !open || busy);
+    dom::set_disabled(*doc, "tb-scan", !open || busy);
+    dom::set_disabled(*doc, "tb-flat", !open || !st.has_folders());
     if let Some(b) = doc.get_element_by_id("tb-flat") {
         b.class_list().set("active", st.flat);
     }
-    set_disabled(doc, "empty-open", busy);
-    set_disabled(doc, "empty-new", busy);
+    dom::set_disabled(*doc, "empty-open", busy);
+    dom::set_disabled(*doc, "empty-new", busy);
 }
 
 fn render_sort(doc: &Document<'_>, st: &State) {
     for (id, key) in [("s-name", SortKey::Name), ("s-size", SortKey::Size), ("s-date", SortKey::Date)] {
         if let Some(e) = doc.get_element_by_id(id) {
             let on = st.sort_key == key;
-            e.class_list().set("hidden", !on);
+            dom::show_el(e, on);
             e.class_list().set("up", on && st.sort_asc);
             e.class_list().set("down", on && !st.sort_asc);
         }
@@ -969,7 +952,7 @@ fn fit_tree(doc: &Document<'_>) {
 fn render_rows(doc: &Document<'_>, shared: &Shared) {
     let mut st = shared.borrow_mut();
     let count = if st.archive.is_some() { st.rows.len() } else { 0 };
-    set_hidden(doc, "empty-folder", count > 0 || st.archive.is_none());
+    dom::show(*doc, "empty-folder", count == 0 && st.archive.is_some());
     let lang = st.lang.clone();
     let cols = st.cols_style();
     let folder = t("filetable.kindFolder", &lang);
@@ -1041,7 +1024,7 @@ fn render_status(doc: &Document<'_>, st: &State) {
     // 이름 인코딩 선택 = 옛 인코딩 이름이 있는 아카이브만 (D3.25)
     if let Some(sel) = doc.get_element_by_id("st-enc") {
         let enc = st.archive.as_ref().and(st.name_enc.as_deref());
-        sel.class_list().set("hidden", enc.is_none());
+        dom::show_el(sel, enc.is_some());
         if let Some(id) = enc {
             let _ = sel.set_value(id);
         }
@@ -1087,22 +1070,22 @@ fn render_status(doc: &Document<'_>, st: &State) {
 
 fn render_progress(doc: &Document<'_>, st: &State) {
     let Some(job) = &st.job else {
-        set_hidden(doc, "progress", true);
+        dom::show(*doc, "progress", false);
         return;
     };
-    set_hidden(doc, "progress", false);
-    set_text(doc, "pg-kind", t("progress.compressing", &st.lang));
-    set_text(doc, "pg-pct", &format!("{}%", job.percent));
-    set_text(doc, "pg-file", if job.current.is_empty() { t("progress.preparing", &st.lang) } else { &job.current });
+    dom::show(*doc, "progress", true);
+    dom::set_text(*doc, "pg-kind", t("progress.compressing", &st.lang));
+    dom::set_text(*doc, "pg-pct", &format!("{}%", job.percent));
+    dom::set_text(*doc, "pg-file", if job.current.is_empty() { t("progress.preparing", &st.lang) } else { &job.current });
     let sec = job.started.elapsed().as_secs();
-    set_text(doc, "pg-elapsed", &format!("{}:{:02}", sec / 60, sec % 60));
+    dom::set_text(*doc, "pg-elapsed", &format!("{}:{:02}", sec / 60, sec % 60));
     if let Some(f) = doc.get_element_by_id("pg-fill") {
         let _ = f.set_attribute("style", &format!("width:{}%", job.percent));
     }
 }
 
 fn render_assoc(doc: &Document<'_>, st: &State) {
-    set_hidden(doc, "assoc", !(st.is_main && st.assoc_show));
+    dom::show(*doc, "assoc", st.is_main && st.assoc_show);
     if let Some(b) = doc.get_element_by_id("assoc-msg") {
         b.set_disabled(st.assoc_working);
         let text = if st.assoc_working {
@@ -1116,7 +1099,7 @@ fn render_assoc(doc: &Document<'_>, st: &State) {
 
 fn render_pw(doc: &Document<'_>, st: &State) {
     let open = st.pw_pending.is_some();
-    set_hidden(doc, "pw-overlay", !open);
+    dom::show(*doc, "pw-overlay", open);
     // 숨긴 입력 상자에 포커스가 남으면 그 뒤의 Escape/Enter 가 body 에 닿지 않는다
     if !open {
         if let Some(i) = doc.get_element_by_id("pw-input") {
@@ -1138,7 +1121,7 @@ fn show_pw(doc: &Document<'_>, shared: &Shared, mode: PwMode, pending: String, e
     }
     if let Some(e) = doc.get_element_by_id("pw-error") {
         let _ = e.set_text_content(error.as_deref().unwrap_or(""));
-        e.class_list().set("hidden", error.is_none());
+        dom::show_el(e, error.is_some());
     }
     render_pw(doc, &shared.borrow());
     if let Some(i) = doc.get_element_by_id("pw-input") {
@@ -1156,16 +1139,16 @@ fn close_pw(doc: &Document<'_>, shared: &Shared) {
 
 /// 오류 알림줄(열기 실패), None = 숨김
 fn set_alert(doc: &Document<'_>, msg: Option<&str>) {
-    set_hidden(doc, "alert", msg.is_none());
-    set_text(doc, "alert-msg", msg.unwrap_or(""));
+    dom::show(*doc, "alert", msg.is_some());
+    dom::set_text(*doc, "alert-msg", msg.unwrap_or(""));
 }
 
 /// 작업 결과, 오류는 하단 고정 줄, 나머지는 가운데 토스트(잠시 뒤 사라짐)
 fn show_result(doc: &Document<'_>, shared: &Shared, status: &str, message: &str) {
     let hwnd = shared.borrow().hwnd;
     if status == "error" {
-        set_hidden(doc, "result", false);
-        set_text(doc, "result-msg", message);
+        dom::show(*doc, "result", true);
+        dom::set_text(*doc, "result-msg", message);
         return;
     }
     let (icon, cls) = match status {
@@ -1176,9 +1159,9 @@ fn show_result(doc: &Document<'_>, shared: &Shared, status: &str, message: &str)
     if let Some(card) = doc.get_element_by_id("toast-card") {
         let _ = card.set_attribute("class", &format!("toast {cls}"));
     }
-    set_text(doc, "toast-icon", icon);
-    set_text(doc, "toast-msg", message);
-    set_hidden(doc, "toast", false);
+    dom::set_text(*doc, "toast-icon", icon);
+    dom::set_text(*doc, "toast-msg", message);
+    dom::show(*doc, "toast", true);
     shared.borrow_mut().toast_shown = true;
     wnd::set_timer(hwnd, TIMER_TOAST, TOAST_MS);
 }
@@ -1196,7 +1179,7 @@ fn drop_extractor(hwnd: HWND, archive: String, paths: Vec<String>) -> shelldrag:
 
 fn hide_toast(doc: &Document<'_>, shared: &Shared) {
     shared.borrow_mut().toast_shown = false;
-    set_hidden(doc, "toast", true);
+    dom::show(*doc, "toast", false);
 }
 
 // ── 미리보기 ─────────────────────────────────────────────
@@ -1228,10 +1211,10 @@ fn update_preview(doc: &Document<'_>, shared: &Shared) {
     };
     clear_preview_image(doc, shared);
     let Some((inner, size)) = target else {
-        set_hidden(doc, "preview", true);
+        dom::show(*doc, "preview", false);
         return;
     };
-    set_hidden(doc, "preview", false);
+    dom::show(*doc, "preview", true);
     if size > ops::PREVIEW_MAX_BYTES {
         preview_message(doc, t("errors.previewTooBig", &lang), true);
         return;
@@ -1241,10 +1224,10 @@ fn update_preview(doc: &Document<'_>, shared: &Shared) {
 }
 
 fn preview_message(doc: &Document<'_>, msg: &str, err: bool) {
-    set_hidden(doc, "preview-img", true);
+    dom::show(*doc, "preview-img", false);
     if let Some(m) = doc.get_element_by_id("preview-msg") {
         let _ = m.set_text_content(msg);
-        m.class_list().remove("hidden");
+        dom::show_el(m, true);
         m.class_list().set("err", err);
     }
 }
@@ -1255,7 +1238,7 @@ fn clear_preview_image(doc: &Document<'_>, shared: &Shared) {
     }
     if let Some(img) = doc.get_element_by_id("preview-img") {
         let _ = img.set_attribute("src", "");
-        img.class_list().add("hidden");
+        dom::show_el(img, false);
     }
 }
 
@@ -1279,10 +1262,10 @@ fn on_preview(shared: &Shared, archive: &str, inner: &str, result: Result<Vec<u8
             }
             clear_preview_image(doc, sh);
             sh.borrow_mut().preview_name = Some(name.clone());
-            set_hidden(doc, "preview-msg", true);
+            dom::show(*doc, "preview-msg", false);
             if let Some(img) = doc.get_element_by_id("preview-img") {
                 let _ = img.set_attribute("src", &name);
-                img.class_list().remove("hidden");
+                dom::show_el(img, true);
             }
         }
         Err((code, message)) => {
@@ -1691,7 +1674,7 @@ fn start_edit(doc: &Document<'_>, shared: &Shared, add: Vec<String>, remove: Vec
         show_result(doc, shared, "error", t("edit.unsupported", &lang));
         return;
     }
-    set_hidden(doc, "result", true);
+    dom::show(*doc, "result", false);
     match ops::start_edit(hwnd.0 as isize, archive, add, remove, None) {
         Ok(id) => {
             shared.borrow_mut().job =
@@ -1899,10 +1882,10 @@ fn render_report(doc: &Document<'_>, shared: &Shared) {
     let mut st = shared.borrow_mut();
     let lang = st.lang.clone();
     let Some(r) = st.rep.as_ref() else {
-        set_hidden(doc, "rep-overlay", true);
+        dom::show(*doc, "rep-overlay", false);
         return;
     };
-    set_hidden(doc, "rep-overlay", false);
+    dom::show(*doc, "rep-overlay", true);
     let is_test = r.mode == RepMode::Test;
     // 판정, 항목 수
     let (verdict, msg, chips): (&str, String, Vec<(String, &str)>) = if is_test {
@@ -1973,7 +1956,7 @@ fn render_report(doc: &Document<'_>, shared: &Shared) {
     };
     let bad = matches!(verdict, "error" | "threat");
     let warn = matches!(verdict, "empty" | "incomplete");
-    set_text(doc, "rep-title", t(if is_test { "test.title" } else { "scan.title" }, &lang));
+    dom::set_text(*doc, "rep-title", t(if is_test { "test.title" } else { "scan.title" }, &lang));
     if let Some(s) = doc.get_element_by_id("rep-suffix") {
         let suffix = if !r.done {
             String::new()
@@ -1992,25 +1975,25 @@ fn render_report(doc: &Document<'_>, shared: &Shared) {
         s.class_list().set("err", bad);
         s.class_list().set("warn", warn);
     }
-    set_text(doc, "rep-msg", &msg);
+    dom::set_text(*doc, "rep-msg", &msg);
     if let Some(f) = doc.get_element_by_id("rep-fill") {
         let pct = if r.done { 100 } else { r.percent };
         let _ = f.set_attribute("style", &format!("width:{pct}%"));
         f.class_list().set("err", r.done && bad);
         f.class_list().set("warn", r.done && warn);
     }
-    set_hidden(doc, "rep-cur", r.done);
-    set_text(doc, "rep-cur", &r.current);
+    dom::show(*doc, "rep-cur", !r.done);
+    dom::set_text(*doc, "rep-cur", &r.current);
     let show_table = r.done && r.error.is_none();
-    set_hidden(doc, "rep-hint", !(show_table && !is_test));
-    set_hidden(doc, "rep-table", !show_table);
+    dom::show(*doc, "rep-hint", show_table && !is_test);
+    dom::show(*doc, "rep-table", show_table);
     if let Some(tw) = doc.get_element_by_id("rep-table") {
         tw.class_list().set("three", !is_test);
     }
-    set_text(doc, "rep-h-st", t(if is_test { "test.colStatus" } else { "scan.colStatus" }, &lang));
-    set_text(doc, "rep-h-name", t(if is_test { "test.colFile" } else { "scan.colFile" }, &lang));
-    set_text(doc, "rep-h-a", t(if is_test { "test.colExpectedCrc" } else { "scan.colSize" }, &lang));
-    set_text(doc, "rep-h-b", if is_test { t("test.colActualCrc", &lang) } else { "" });
+    dom::set_text(*doc, "rep-h-st", t(if is_test { "test.colStatus" } else { "scan.colStatus" }, &lang));
+    dom::set_text(*doc, "rep-h-name", t(if is_test { "test.colFile" } else { "scan.colFile" }, &lang));
+    dom::set_text(*doc, "rep-h-a", t(if is_test { "test.colExpectedCrc" } else { "scan.colSize" }, &lang));
+    dom::set_text(*doc, "rep-h-b", if is_test { t("test.colActualCrc", &lang) } else { "" });
     if let Some(sum) = doc.get_element_by_id("rep-sum") {
         for c in sum.children().collect::<Vec<_>>() {
             c.remove();
@@ -2305,7 +2288,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
         b.on("click", move |_| set_alert(&doc, None));
     }
     if let Some(b) = el("result-close") {
-        b.on("click", move |_| set_hidden(&doc, "result", true));
+        b.on("click", move |_| dom::show(doc, "result", false));
     }
     if let Some(b) = el("toast-close") {
         let sh = shared.clone();
@@ -2571,7 +2554,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
                 };
                 if let Some(mq) = doc.get_element_by_id("marquee") {
                     let _ = mq.set_attribute("style", &format!("left:{left}px;top:{top}px;width:{w}px;height:{h}px"));
-                    mq.class_list().remove("hidden");
+                    dom::show_el(mq, true);
                 }
                 {
                     let mut st = sh.borrow_mut();
@@ -2638,7 +2621,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
                 }
             }
             if was_marquee {
-                set_hidden(&doc, "marquee", true);
+                dom::show(doc, "marquee", false);
             }
             if let Some(path) = single {
                 set_selection(&sh, [path]);

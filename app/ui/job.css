@@ -169,10 +169,6 @@
   gap: 14px;
 }
 
-.job-view .opts.hidden {
-  display: none;
-}
-
 .job-view .check.sm {
   color: var(--text-muted);
 }
@@ -190,6 +186,3 @@
   color: var(--alert-text);
 }
 
-.job-view .start-error.hidden {
-  display: none;
-}

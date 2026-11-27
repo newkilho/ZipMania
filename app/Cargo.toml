@@ -38,6 +38,7 @@ klib-dialog = { path = "../../../../Component/Rust/KLib/crates/klib-dialog" }
 klib-except = { path = "../../../../Component/Rust/KLib/crates/klib-except" }
 klib-caption = { path = "../../../../Component/Rust/KLib/crates/klib-caption" }
 klib-lang = { path = "../../../../Component/Rust/KLib/crates/klib-lang" }
+klib-dom = { path = "../../../../Component/Rust/KLib/crates/klib-dom" }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

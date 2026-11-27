@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+use klib_dom as dom;
 use crate::jobs::{self, JobEvent, WM_JOB};
 use crate::screens::jobview::{JobView, Phase};
 use crate::settings;
@@ -242,10 +243,10 @@ fn sync_buttons(shared: &Shared) {
     if let Some(w) = wnd::get(hwnd) {
         let doc = w.view.document();
         if let Some(b) = doc.get_element_by_id("btn-job-cancel") {
-            b.class_list().set("hidden", !running);
+            dom::show_el(b, running);
         }
         if let Some(b) = doc.get_element_by_id("btn-job-close") {
-            b.class_list().set("hidden", running);
+            dom::show_el(b, !running);
         }
     }
     render_job(shared);

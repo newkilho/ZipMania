@@ -35,8 +35,8 @@ button, input, select, textarea {
   background: var(--bg);
 }
 
-.hidden {
-  display: none;
+[hidden] {
+  display: none !important;
 }
 
 /* ---------- typography ---------- */

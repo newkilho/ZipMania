@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use kilhoui::Document;
+use klib_dom as dom;
 use crate::wnd::HWND;
 
 use crate::file_assoc::{self, DEFAULT_ASSOC_EXTS};
@@ -169,7 +170,7 @@ fn html(st: &State) -> String {
     let mut rows = String::new();
     for ext in DEFAULT_ASSOC_EXTS {
         rows.push_str(&format!(
-            "<div class=\"ext-row\"><label class=\"check ext\"><input type=\"checkbox\" data-ext=\"{ext}\"> <span class=\"name\">.{ext}</span></label><button class=\"tag hidden\" data-ext=\"{ext}\"></button></div>\n"
+            "<div class=\"ext-row\"><label class=\"check ext\"><input type=\"checkbox\" data-ext=\"{ext}\"> <span class=\"name\">.{ext}</span></label><button class=\"tag\" hidden data-ext=\"{ext}\"></button></div>\n"
         ));
     }
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
@@ -239,17 +240,17 @@ fn t(st: &State, key: &'static str) -> &'static str {
 
 /// 상태 → DOM(체크, 선택, 뱃지, 안내), 값이 바뀔 때마다
 fn sync_dom(doc: &Document<'_>, st: &State) {
-    set_checked(doc, "x-subfolder", st.extract_create_subfolder);
-    set_checked(doc, "x-delete", st.extract_delete_after);
-    set_checked(doc, "x-open", st.extract_open_folder);
-    set_checked(doc, "x-close", st.extract_auto_close);
-    set_checked(doc, "shell-menu", st.shell_integration);
+    dom::set_checked(*doc, "x-subfolder", st.extract_create_subfolder);
+    dom::set_checked(*doc, "x-delete", st.extract_delete_after);
+    dom::set_checked(*doc, "x-open", st.extract_open_folder);
+    dom::set_checked(*doc, "x-close", st.extract_auto_close);
+    dom::set_checked(*doc, "shell-menu", st.shell_integration);
     // 우클릭 메뉴 모양 = 레거시 메뉴(IContextMenu)만, 통합이 꺼져 있으면 비활성 (D3.23)
     if let Some(sel) = doc.get_element_by_id("shell-menu-style") {
         let _ = sel.set_value(if st.shell_menu_cascade { "cascade" } else { "flat" });
         sel.set_disabled(!st.shell_integration);
     }
-    set_checked(doc, "assoc-all", st.file_assoc.len() == DEFAULT_ASSOC_EXTS.len());
+    dom::set_checked(*doc, "assoc-all", st.file_assoc.len() == DEFAULT_ASSOC_EXTS.len());
     if let Some(sel) = doc.get_element_by_id("language") {
         let _ = sel.set_value(&st.language);
     }
@@ -266,7 +267,7 @@ fn sync_dom(doc: &Document<'_>, st: &State) {
             let Some(tag) = row.query_selector(".tag") else { continue };
             let other = st.owners.get(&ext);
             let show = on && (other.is_some() || st.broken.contains(&ext));
-            tag.class_list().set("hidden", !show);
+            dom::show_el(tag, show);
             if show {
                 if on && other.is_some() {
                     blocked += 1;
@@ -289,7 +290,7 @@ fn sync_dom(doc: &Document<'_>, st: &State) {
     }
     // 체크했는데 아무 일도 안 일어나는 확장자가 있을 때만 그 사실을 알린다
     if let Some(note) = doc.get_element_by_id("assoc-blocked") {
-        note.class_list().set("hidden", blocked == 0);
+        dom::show_el(note, blocked != 0);
         let _ = note.set_text_content(
             &t(st, "settings.assocBlockedNote").replace("{count}", &blocked.to_string()),
         );
@@ -298,12 +299,6 @@ fn sync_dom(doc: &Document<'_>, st: &State) {
         b.class_list().set("primary", blocked > 0);
     }
     show_pane(doc, &st.selected);
-}
-
-fn set_checked(doc: &Document<'_>, id: &str, on: bool) {
-    if let Some(e) = doc.get_element_by_id(id) {
-        e.set_checked(on);
-    }
 }
 
 fn show_pane(doc: &Document<'_>, id: &str) {
@@ -320,14 +315,14 @@ fn show_pane(doc: &Document<'_>, id: &str) {
     }
     for p in doc.query_selector_all(".pane") {
         let mine = p.attribute("data-pane").as_deref() == Some(id);
-        p.class_list().set("hidden", !mine);
+        dom::show_el(p, mine);
     }
 }
 
 fn set_error(doc: &Document<'_>, msg: &str) {
     if let Some(e) = doc.get_element_by_id("error") {
         let _ = e.set_text_content(msg);
-        e.class_list().set("hidden", msg.is_empty());
+        dom::show_el(e, !msg.is_empty());
     }
 }
 

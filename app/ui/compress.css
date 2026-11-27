@@ -20,10 +20,6 @@
   flex-direction: column;
 }
 
-.form.hidden, .job.hidden {
-  display: none;
-}
-
 .pad {
   padding: 16px 18px;
 }
@@ -150,10 +146,6 @@
   text-align: center;
 }
 
-.empty-row.hidden {
-  display: none;
-}
-
 .list-actions {
   display: flex;
   gap: 8px;
@@ -215,10 +207,6 @@ select.full {
   min-width: 0;
 }
 
-.inline input.pw-in.hidden {
-  display: none;
-}
-
 .inline input.invalid {
   border-color: var(--warn-text);
 }
@@ -227,10 +215,6 @@ select.full {
   flex: 0 0 auto;
   color: var(--text-muted);
   white-space: nowrap;
-}
-
-.pw-check.hidden {
-  display: none;
 }
 
 .btn.has-pw {
@@ -250,18 +234,10 @@ select.full {
   color: var(--warn-text);
 }
 
-.warn-text.hidden {
-  display: none;
-}
-
 .each-note {
   margin: 2px 0 0;
   color: var(--text-muted);
   font-size: 12px;
-}
-
-.each-note.hidden {
-  display: none;
 }
 
 /* ---------- bottom ---------- */
@@ -271,10 +247,6 @@ select.full {
   border-top: 1px solid var(--border);
   background: var(--alert-bg);
   color: var(--alert-text);
-}
-
-.start-error.hidden {
-  display: none;
 }
 
 .actions {
@@ -287,10 +259,6 @@ select.full {
 
 .hint {
   color: var(--text-muted);
-}
-
-.hint.hidden {
-  display: none;
 }
 
 .spacer {

@@ -22,13 +22,13 @@
           <div class="quick" id="quick"></div>
           <div class="gutter" id="gutter" title="{{app.gutterTitle}}"></div>
           <div class="tree" id="tree"></div>
-          <div class="menu hidden" id="menu">
+          <div class="menu" hidden id="menu">
             <button class="menu-item" id="menu-new">{{folderPicker.newFolderMenu}}</button>
-            <div class="menu-name hidden" id="menu-name">
+            <div class="menu-name" hidden id="menu-name">
               <input type="text" id="new-folder" dir="auto" placeholder="{{folderPicker.newFolderName}}">
               <button class="mbtn" id="new-folder-ok">{{common.confirm}}</button>
             </div>
-            <div class="menu-error hidden" id="menu-error"></div>
+            <div class="menu-error" hidden id="menu-error"></div>
           </div>
         </div>
       </div>
@@ -41,7 +41,7 @@
       <label class="check"><input type="checkbox" id="opt-subfolder"> {{extract.createSubfolder}}</label>
       <label class="check"><input type="checkbox" id="opt-delete"> {{extract.deleteAfter}}</label>
     </div>
-    <div class="start-error hidden" id="form-error"></div>
+    <div class="start-error" hidden id="form-error"></div>
     <div class="actions">
       <div class="spacer"></div>
       <button class="btn" id="btn-cancel">{{common.cancel}}</button>
@@ -50,7 +50,7 @@
   </div>
 
   <!-- Progress / done: shared part -->
-  <div class="job hidden" id="job">
+  <div class="job" hidden id="job">
     <!--@part:job-view-->
   </div>
   <!--@slot options-->
@@ -58,20 +58,20 @@
   <label class="check sm"><input type="checkbox" id="after-open"> {{common.openFolder}}</label>
   <!--@endslot-->
   <!--@slot actions-->
-  <button class="btn hidden" id="btn-job-cancel">{{common.cancel}}</button>
-  <button class="btn hidden" id="btn-job-open">{{common.openFolder}}</button>
-  <button class="btn primary hidden" id="btn-job-close">{{common.close}}</button>
+  <button class="btn" hidden id="btn-job-cancel">{{common.cancel}}</button>
+  <button class="btn" hidden id="btn-job-open">{{common.openFolder}}</button>
+  <button class="btn primary" hidden id="btn-job-close">{{common.close}}</button>
   <!--@endslot-->
 
   <!-- Overlays: password and conflict sit on top of the body instead of replacing it -->
-  <div class="overlay hidden" id="ov-password">
+  <div class="overlay" hidden id="ov-password">
     <div class="pad dialog">
       <h2>{{common.password}}</h2>
       <p class="conflict-file" id="pw-file"></p>
       <p class="desc">{{extract.passwordAsk}}</p>
       <div class="pw-panel">
         <input type="password" id="pw-input" placeholder="{{extract.passwordPlaceholder}}">
-        <p class="warn-text hidden" id="pw-error"></p>
+        <p class="warn-text" hidden id="pw-error"></p>
       </div>
       <div class="actions">
         <div class="spacer"></div>
@@ -81,7 +81,7 @@
     </div>
   </div>
 
-  <div class="overlay hidden" id="ov-conflict">
+  <div class="overlay" hidden id="ov-conflict">
     <div class="pad dialog">
       <h2>{{extract.conflictTitle}}</h2>
       <p class="conflict-file" id="cf-file"></p>

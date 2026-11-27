@@ -44,7 +44,7 @@
             <button class="btn small" id="btn-pick-output" title="{{compress.pickOutputTitle}}">…</button>
           </div>
         </div>
-        <p class="each-note hidden" id="each-note">{{compress.eachNameNote}}</p>
+        <p class="each-note" hidden id="each-note">{{compress.eachNameNote}}</p>
 
         <!-- Format + password panel that unfolds to the right -->
         <div class="row">
@@ -56,11 +56,11 @@
               <option value="tar">TAR</option>
             </select>
             <button class="btn small" id="btn-pw" title="{{compress.passwordTitle}}">{{compress.password}}</button>
-            <input type="password" class="pw-in hidden" id="password" placeholder="{{common.password}}">
-            <label class="check pw-check hidden" id="enc-label" title="{{compress.encryptNamesTitle}}"><input type="checkbox" id="encrypt-names"> {{compress.encryptNames}}</label>
+            <input type="password" class="pw-in" hidden id="password" placeholder="{{common.password}}">
+            <label class="check pw-check" hidden id="enc-label" title="{{compress.encryptNamesTitle}}"><input type="checkbox" id="encrypt-names"> {{compress.encryptNames}}</label>
           </div>
         </div>
-        <p class="warn-text hidden" id="pw-warn">{{compress.zipNonAsciiWarn}}</p>
+        <p class="warn-text" hidden id="pw-warn">{{compress.zipNonAsciiWarn}}</p>
 
         <!-- Split: preset or free text (700M, 4GB) -->
         <div class="row">
@@ -76,7 +76,7 @@
               <option value="4294967296">4 GB</option>
               <option value="custom">{{compress.splitCustom}}</option>
             </select>
-            <input type="text" class="pw-in hidden" id="volume-text" dir="ltr" placeholder="700M, 4GB" title="{{compress.splitCustomTitle}}">
+            <input type="text" class="pw-in" hidden id="volume-text" dir="ltr" placeholder="700M, 4GB" title="{{compress.splitCustomTitle}}">
           </div>
         </div>
 
@@ -107,7 +107,7 @@
         </div>
       </div>
     </div>
-    <div class="start-error hidden" id="form-error"></div>
+    <div class="start-error" hidden id="form-error"></div>
     <div class="actions">
       <span class="hint" id="hint"></span>
       <div class="spacer"></div>
@@ -117,7 +117,7 @@
   </div>
 
   <!-- Progress / done: shared part -->
-  <div class="job hidden" id="job">
+  <div class="job" hidden id="job">
     <!--@part:job-view-->
   </div>
   <!--@slot options-->
@@ -125,9 +125,9 @@
   <label class="check sm"><input type="checkbox" id="after-open"> {{common.openFolder}}</label>
   <!--@endslot-->
   <!--@slot actions-->
-  <button class="btn hidden" id="btn-job-cancel">{{common.cancel}}</button>
-  <button class="btn hidden" id="btn-job-open">{{common.openFolder}}</button>
-  <button class="btn primary hidden" id="btn-job-close">{{common.close}}</button>
+  <button class="btn" hidden id="btn-job-cancel">{{common.cancel}}</button>
+  <button class="btn" hidden id="btn-job-open">{{common.openFolder}}</button>
+  <button class="btn primary" hidden id="btn-job-close">{{common.close}}</button>
   <!--@endslot-->
 
 </div>

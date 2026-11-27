@@ -34,42 +34,42 @@
   </div>
 
   <!-- Inline error (open failure), red -->
-  <div class="alert hidden" id="alert">
+  <div class="alert" hidden id="alert">
     <span class="alert-msg" id="alert-msg"></span>
     <button class="alert-close" id="alert-close" title="{{common.close}}">✕</button>
   </div>
 
   <!-- File association banner (main window only), warning tone -->
-  <div class="assoc-banner hidden" id="assoc">
+  <div class="assoc-banner" hidden id="assoc">
     <button class="close" id="assoc-close" title="{{common.close}}">✕</button>
     <button class="msg" id="assoc-msg"></button>
   </div>
 
   <div class="main" id="main">
     <!-- Open archive: folder tree + preview | splitter | file table -->
-    <div class="workspace hidden" id="workspace">
+    <div class="workspace" hidden id="workspace">
       <div class="left-pane" id="left-pane">
         <div class="folder-tree" id="tree"></div>
-        <div class="preview hidden" id="preview">
-          <img id="preview-img" class="hidden" src="" alt="">
-          <div class="msg hidden" id="preview-msg"></div>
+        <div class="preview" hidden id="preview">
+          <img id="preview-img" hidden src="" alt="">
+          <div class="msg" hidden id="preview-msg"></div>
         </div>
       </div>
       <div class="gutter" id="gutter" title="{{app.gutterTitle}}"></div>
       <div class="file-table" id="table">
         <div class="thead" id="thead">
           <div class="row head" id="head-row">
-            <div class="cell name divide sortable" id="h-name"><span class="sort-ind hidden" id="s-name"></span>{{filetable.name}}<span class="col-resizer" data-col="name"></span></div>
-            <div class="cell num divide sortable" id="h-size"><span class="sort-ind hidden" id="s-size"></span>{{filetable.size}}<span class="col-resizer" data-col="size"></span></div>
+            <div class="cell name divide sortable" id="h-name"><span class="sort-ind" hidden id="s-name"></span>{{filetable.name}}<span class="col-resizer" data-col="name"></span></div>
+            <div class="cell num divide sortable" id="h-size"><span class="sort-ind" hidden id="s-size"></span>{{filetable.size}}<span class="col-resizer" data-col="size"></span></div>
             <div class="cell num divide" id="h-packed">{{filetable.packedSize}}<span class="col-resizer" data-col="packed"></span></div>
             <div class="cell kind divide" id="h-kind">{{filetable.kind}}<span class="col-resizer" data-col="kind"></span></div>
-            <div class="cell date sortable" id="h-date"><span class="sort-ind hidden" id="s-date"></span>{{filetable.modified}}</div>
+            <div class="cell date sortable" id="h-date"><span class="sort-ind" hidden id="s-date"></span>{{filetable.modified}}</div>
           </div>
         </div>
         <div class="tbody" id="files">
-          <div class="empty-folder hidden" id="empty-folder">{{filetable.emptyFolder}}</div>
+          <div class="empty-folder" hidden id="empty-folder">{{filetable.emptyFolder}}</div>
           <div class="vspacer" id="vspacer">
-            <div class="marquee hidden" id="marquee"></div>
+            <div class="marquee" hidden id="marquee"></div>
             <div class="vrows" id="vrows">
               <div class="row data" data-index="0"><div class="cell name"><img class="fi" src="sys-folder.png" alt=""><span class="fname" dir="auto"></span></div><div class="cell num"></div><div class="cell num"></div><div class="cell kind"></div><div class="cell date"></div></div>
             </div>
@@ -91,7 +91,7 @@
   </div>
 
   <!-- In-window job (edit): percent, file, elapsed, cancel -->
-  <div class="progress-panel hidden" id="progress">
+  <div class="progress-panel" hidden id="progress">
     <div class="top">
       <span class="kind" id="pg-kind"></span>
       <span class="pct" id="pg-pct">0%</span>
@@ -103,7 +103,7 @@
   </div>
 
   <!-- Error result strip: stays until closed -->
-  <div class="result err hidden" id="result">
+  <div class="result err" hidden id="result">
     <span class="r-icon">⚠</span>
     <span class="r-msg" id="result-msg"></span>
     <button class="r-close" id="result-close" title="{{common.close}}">✕</button>
@@ -112,7 +112,7 @@
   <div class="status-bar" id="status">
     <span class="left" id="st-left"></span>
     <span class="right" id="st-right"></span>
-    <select class="enc hidden" id="st-enc" title="{{encoding.title}}">
+    <select class="enc" hidden id="st-enc" title="{{encoding.title}}">
       <option value="utf-8">{{encoding.utf8}}</option>
       <option value="cp949">{{encoding.cp949}}</option>
       <option value="shift_jis">{{encoding.shift_jis}}</option>
@@ -125,7 +125,7 @@
   </div>
 
   <!-- Centered toast for ok/warning/canceled, auto-dismissed -->
-  <div class="toast-layer hidden" id="toast">
+  <div class="toast-layer" hidden id="toast">
     <div class="toast" id="toast-card">
       <span class="r-icon" id="toast-icon"></span>
       <span class="r-msg" id="toast-msg"></span>
@@ -134,12 +134,12 @@
   </div>
 
   <!-- Password dialog -->
-  <div class="overlay hidden" id="pw-overlay">
+  <div class="overlay" hidden id="pw-overlay">
     <div class="card pw-card" id="pw-card">
       <h2>{{password.title}}</h2>
       <p class="desc">{{password.desc}}</p>
       <input type="password" id="pw-input" placeholder="{{password.placeholder}}">
-      <p class="error-text hidden" id="pw-error"></p>
+      <p class="error-text" hidden id="pw-error"></p>
       <div class="actions">
         <button class="btn" id="pw-cancel">{{common.cancel}}</button>
         <button class="btn primary" id="pw-ok">{{common.open}}</button>
@@ -148,7 +148,7 @@
   </div>
 
   <!-- Test / scan report dialog (one DOM, filled per mode) -->
-  <div class="overlay hidden" id="rep-overlay">
+  <div class="overlay" hidden id="rep-overlay">
     <div class="card rep-card" id="rep-card">
       <div class="head">
         <h2><span id="rep-title"></span><span class="suffix" id="rep-suffix"></span></h2>
@@ -157,8 +157,8 @@
       <p class="msg" id="rep-msg"></p>
       <div class="bar"><div class="fill" id="rep-fill"></div></div>
       <div class="cur" id="rep-cur"></div>
-      <div class="hint hidden" id="rep-hint">{{scan.skipHint}}</div>
-      <div class="table-wrap hidden" id="rep-table">
+      <div class="hint" hidden id="rep-hint">{{scan.skipHint}}</div>
+      <div class="table-wrap" hidden id="rep-table">
         <div class="rrow rhead">
           <div class="c-st" id="rep-h-st"></div>
           <div class="c-name" id="rep-h-name"></div>

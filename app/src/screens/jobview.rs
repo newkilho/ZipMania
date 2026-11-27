@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use kilhoui::Document;
 
+use klib_dom as dom;
 use crate::progress::{format_duration, format_speed, Meter};
 use crate::text::{format_size, t, tf};
 
@@ -143,7 +144,7 @@ impl JobView {
         }
         if let Some(b) = el("job-badge") {
             let _ = b.set_text_content(&self.badge);
-            b.class_list().set("hidden", self.badge.is_empty() || !running);
+            dom::show_el(b, !self.badge.is_empty() && running);
         }
         if let Some(fill) = el("job-fill") {
             let _ = fill.set_attribute("style", &format!("width:{}%", self.percent));
@@ -160,7 +161,7 @@ impl JobView {
         }
         if let Some(s) = el("job-speed") {
             let _ = s.set_text_content(&format_speed(self.meter.map(|m| m.bps).unwrap_or(0.0)));
-            s.class_list().set("hidden", !running);
+            dom::show_el(s, running);
         }
         if let Some(tm) = el("job-times") {
             let elapsed = format_duration(Some(self.elapsed_sec));
@@ -174,10 +175,10 @@ impl JobView {
         }
         if let Some(f) = el("job-failed") {
             let _ = f.set_text_content(&tf("job.failedCount", lang, &[("count", &self.failed.to_string())]));
-            f.class_list().set("hidden", self.failed == 0);
+            dom::show_el(f, self.failed != 0);
         }
         if let Some(opts) = el("job-options") {
-            opts.class_list().set("hidden", !running);
+            dom::show_el(opts, running);
         }
         if let (Some(log), Some(now)) = (el("job-log"), el("job-now")) {
             let (_, y) = log.scroll_offset();

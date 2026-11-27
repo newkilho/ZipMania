@@ -103,10 +103,6 @@
   gap: 14px;
 }
 
-.settings .pane.hidden {
-  display: none;
-}
-
 .settings .pane .row,
 .settings .pane > .check {
   height: 28px;

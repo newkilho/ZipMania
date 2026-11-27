@@ -1,6 +1,7 @@
 //! 가상 목록, 스크롤 컨테이너 안의 spacer(전체 높이) + 보이는 만큼의 행 풀(절대 위치), 행 데이터는 호출측
 //! 풀의 첫 행이 템플릿이고 행 높이는 창에 붙은 뒤 그 행에서 잰다 (D3.19)
 
+use klib_dom as dom;
 use kilhoui::{Document, Element};
 
 const OVERSCAN: usize = 4;
@@ -44,10 +45,10 @@ impl VList {
             return false;
         };
         if count == 0 {
-            spacer.class_list().add("hidden");
+            dom::show_el(spacer, false);
             return true;
         }
-        spacer.class_list().remove("hidden");
+        dom::show_el(spacer, true);
         // 빈 템플릿 높이 ≠ 행 높이(글자 없는 칸 = 0), 첫 행을 채운 뒤 측정 (D3.19)
         if self.row_h <= 0.0 {
             if let Some(first) = pool.children().find(|c| !c.is_text()) {

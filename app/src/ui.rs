@@ -203,10 +203,6 @@ mod tests {
         v.document().get_element_by_id(id).unwrap_or_else(|| panic!("#{id} 없음"))
     }
 
-    fn set_shown(e: kilhoui::Element<'_>, on: bool) {
-        e.class_list().set("hidden", !on);
-    }
-
     /// 화면마다 처음에 보이는 것 / 숨은 것, 숨긴 것을 켜면 보이고 다시 끄면 숨음
     #[test]
     fn 처음_화면() {
@@ -245,9 +241,9 @@ mod tests {
             }
             for id in *toggles {
                 let e = by_id(&v, id);
-                set_shown(e, true);
+                klib_dom::show_el(e, true);
                 assert!(seen(e), "{name}: #{id} 를 켜도 안 보임");
-                set_shown(e, false);
+                klib_dom::show_el(e, false);
                 assert!(!seen(e), "{name}: #{id} 를 꺼도 보임");
             }
         }
@@ -258,8 +254,8 @@ mod tests {
         for p in ["extract", "fileAssoc", "about"] {
             assert!(!seen(pane(p)), "settings: {p} 칸이 처음에 숨어야 함");
         }
-        set_shown(pane("general"), false);
-        set_shown(pane("about"), true);
+        klib_dom::show_el(pane("general"), false);
+        klib_dom::show_el(pane("about"), true);
         assert!(!seen(pane("general")) && seen(pane("about")));
     }
 }

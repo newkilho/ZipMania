@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use kilhoui::{key, Document, Element};
+use klib_dom as dom;
 use crate::wnd::{HWND, LPARAM, WPARAM};
 
 use crate::jobs::{self, JobEvent, WM_JOB};
@@ -684,25 +685,25 @@ fn sync_screen(win: &Window, shared: &Shared) {
     }
     let el = |id: &str| doc.get_element_by_id(id);
     if let Some(f) = el("form") {
-        f.class_list().set("hidden", screen != Screen::Form);
+        dom::show_el(f, screen == Screen::Form);
     }
     if let Some(j) = el("job") {
-        j.class_list().set("hidden", screen != Screen::Job);
+        dom::show_el(j, screen == Screen::Job);
     }
     if let Some(b) = el("btn-job-cancel") {
-        b.class_list().set("hidden", !running);
+        dom::show_el(b, running);
     }
     if let Some(b) = el("btn-job-open") {
-        b.class_list().set("hidden", running);
+        dom::show_el(b, !running);
     }
     if let Some(b) = el("btn-job-close") {
-        b.class_list().set("hidden", running);
+        dom::show_el(b, !running);
     }
     if let Some(o) = el("ov-password") {
-        o.class_list().set("hidden", !need_pw);
+        dom::show_el(o, need_pw);
     }
     if let Some(o) = el("ov-conflict") {
-        o.class_list().set("hidden", need_pw || !show_cf);
+        dom::show_el(o, !need_pw && show_cf);
     }
     if screen == Screen::Job {
         let mut st = shared.borrow_mut();
@@ -740,7 +741,7 @@ fn set_form_error(shared: &Shared, msg: &str) {
         for id in ["form-error", "job-notice"] {
             if let Some(e) = doc.get_element_by_id(id) {
                 let _ = e.set_text_content(msg);
-                e.class_list().set("hidden", msg.is_empty());
+                dom::show_el(e, !msg.is_empty());
             }
         }
     }
@@ -979,7 +980,7 @@ fn on_job_errored(shared: &Shared, code: &str, message: &str) {
             }
             if let Some(e) = doc.get_element_by_id("pw-error") {
                 let _ = e.set_text_content(t("extract.wrongPassword", &st.lang));
-                e.class_list().set("hidden", code != "wrong_password");
+                dom::show_el(e, code == "wrong_password");
             }
             if let Some(i) = doc.get_element_by_id("pw-input") {
                 let _ = i.set_value("");
@@ -1234,10 +1235,10 @@ fn wire(doc: Document<'_>, shared: &Shared) {
         b.on("click", move |_| {
             let name = t("folderPicker.newFolder", &sh.borrow().lang);
             if let Some(m) = doc.get_element_by_id("menu-new") {
-                m.class_list().add("hidden");
+                dom::show_el(m, false);
             }
             if let Some(n) = doc.get_element_by_id("menu-name") {
-                n.class_list().remove("hidden");
+                dom::show_el(n, true);
             }
             if let Some(i) = doc.get_element_by_id("new-folder") {
                 let _ = i.set_value(name);
@@ -1438,23 +1439,23 @@ fn open_menu(doc: &Document<'_>, x: f32, y: f32) {
             None => format!("left:{x}px;top:{y}px"),
         };
         let _ = m.set_attribute("style", &style);
-        m.class_list().remove("hidden");
+        dom::show_el(m, true);
     }
     if let Some(b) = el("menu-new") {
-        b.class_list().remove("hidden");
+        dom::show_el(b, true);
     }
     if let Some(n) = el("menu-name") {
-        n.class_list().add("hidden");
+        dom::show_el(n, false);
     }
     if let Some(e) = el("menu-error") {
-        e.class_list().add("hidden");
+        dom::show_el(e, false);
     }
 }
 
 fn close_menu(doc: &Document<'_>, shared: &Shared) {
     shared.borrow_mut().menu_path.clear();
     if let Some(m) = doc.get_element_by_id("menu") {
-        m.class_list().add("hidden");
+        dom::show_el(m, false);
     }
 }
 
@@ -1485,7 +1486,7 @@ fn confirm_new_folder(doc: &Document<'_>, shared: &Shared) {
         Err(key) => {
             if let Some(e) = doc.get_element_by_id("menu-error") {
                 let _ = e.set_text_content(zipmania_i18n::text(key, &shared.borrow().lang));
-                e.class_list().remove("hidden");
+                dom::show_el(e, true);
             }
         }
     }

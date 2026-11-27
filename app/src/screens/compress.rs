@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use kilhoui::{mods, Document, Element};
+use klib_dom as dom;
 use crate::wnd::{HWND, LPARAM, WPARAM};
 
 use crate::jobs::{self, JobEvent, JOBS, WM_JOB};
@@ -721,7 +722,7 @@ fn render_rows(doc: &Document<'_>, shared: &Shared) {
         let _ = box_.append_child(item);
     }
     if let Some(e) = doc.get_element_by_id("empty") {
-        e.class_list().set("hidden", !rows.is_empty());
+        dom::show_el(e, rows.is_empty());
     }
     if let Some(tl) = doc.get_element_by_id("list-title") {
         let _ = tl.set_text_content(&tf("compress.listTitle", &lang, &[("count", &rows.len().to_string())]));
@@ -763,7 +764,7 @@ fn sync_form(doc: &Document<'_>, st: &State) {
         b.set_disabled(st.each_mode);
     }
     if let Some(n) = el("each-note") {
-        n.class_list().set("hidden", !st.each_mode);
+        dom::show_el(n, st.each_mode);
     }
     set_input_value(doc, "format", &st.format);
     let pw_ok = st.supports_password();
@@ -775,23 +776,23 @@ fn sync_form(doc: &Document<'_>, st: &State) {
     }
     let panel = st.show_pw && pw_ok;
     if let Some(i) = el("password") {
-        i.class_list().set("hidden", !panel);
+        dom::show_el(i, panel);
     }
     set_input_value(doc, "password", &st.password);
     if let Some(l) = el("enc-label") {
-        l.class_list().set("hidden", !(panel && st.supports_encrypt_names()));
+        dom::show_el(l, panel && st.supports_encrypt_names());
     }
     if let Some(c) = el("encrypt-names") {
         c.set_checked(st.encrypt_names);
         c.set_disabled(st.password.is_empty());
     }
     if let Some(w) = el("pw-warn") {
-        w.class_list().set("hidden", !(panel && st.zip_non_ascii_pw()));
+        dom::show_el(w, panel && st.zip_non_ascii_pw());
     }
     let choice = if st.volume_choice == SPLIT_CUSTOM { "custom".to_string() } else { st.volume_choice.max(0).to_string() };
     set_input_value(doc, "volume", &choice);
     if let Some(i) = el("volume-text") {
-        i.class_list().set("hidden", st.volume_choice != SPLIT_CUSTOM);
+        dom::show_el(i, st.volume_choice == SPLIT_CUSTOM);
         i.class_list().set("invalid", !st.volume_text.is_empty() && st.volume_bytes().is_none());
     }
     set_input_value(doc, "volume-text", &st.volume_text);
@@ -818,7 +819,7 @@ fn sync_form(doc: &Document<'_>, st: &State) {
     if let Some(h) = el("hint") {
         let hint = st.start_hint();
         let _ = h.set_text_content(hint);
-        h.class_list().set("hidden", can_start || hint.is_empty());
+        dom::show_el(h, !can_start && !hint.is_empty());
     }
 }
 
@@ -839,19 +840,19 @@ fn sync_screen(win: &Window, shared: &Shared) {
     }
     let el = |id: &str| doc.get_element_by_id(id);
     if let Some(f) = el("form") {
-        f.class_list().set("hidden", screen != Screen::Form);
+        dom::show_el(f, screen == Screen::Form);
     }
     if let Some(j) = el("job") {
-        j.class_list().set("hidden", screen != Screen::Job);
+        dom::show_el(j, screen == Screen::Job);
     }
     if let Some(b) = el("btn-job-cancel") {
-        b.class_list().set("hidden", !running);
+        dom::show_el(b, running);
     }
     if let Some(b) = el("btn-job-open") {
-        b.class_list().set("hidden", running);
+        dom::show_el(b, !running);
     }
     if let Some(b) = el("btn-job-close") {
-        b.class_list().set("hidden", running);
+        dom::show_el(b, !running);
     }
     if screen == Screen::Job {
         let mut st = shared.borrow_mut();
@@ -887,7 +888,7 @@ fn set_form_error(shared: &Shared, msg: &str) {
     if let Some(w) = wnd::get(hwnd) {
         if let Some(e) = w.view.document().get_element_by_id("form-error") {
             let _ = e.set_text_content(msg);
-            e.class_list().set("hidden", msg.is_empty());
+            dom::show_el(e, !msg.is_empty());
         }
     }
 }
