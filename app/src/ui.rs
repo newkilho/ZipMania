@@ -183,4 +183,83 @@ mod tests {
         let m = html(&MAIN, "en");
         assert!(m.contains("id=\"vrows\"") && !m.contains("{{"));
     }
+
+    /// 창 없는 뷰, 라이트 테마, 800x600 (창 없는 뷰는 set_bounds 가 레이아웃에 닿지 않아 html 크기로)
+    fn view(screen: &Screen) -> View {
+        let v = View::new().unwrap();
+        v.load_html(&html(screen, "ko")).unwrap();
+        let css = stylesheet(screen, crate::theme::preset("light", false)) + "\nhtml { width: 800px; height: 600px; }";
+        v.load_css(&css).unwrap();
+        v
+    }
+
+    /// 화면에 자리를 차지하는가
+    fn seen(e: kilhoui::Element<'_>) -> bool {
+        let r = e.bounding_rect();
+        r.w > 0.0 && r.h > 0.0
+    }
+
+    fn by_id<'v>(v: &'v View, id: &str) -> kilhoui::Element<'v> {
+        v.document().get_element_by_id(id).unwrap_or_else(|| panic!("#{id} 없음"))
+    }
+
+    fn set_shown(e: kilhoui::Element<'_>, on: bool) {
+        e.class_list().set("hidden", !on);
+    }
+
+    /// 화면마다 처음에 보이는 것 / 숨은 것, 숨긴 것을 켜면 보이고 다시 끄면 숨음
+    #[test]
+    fn 처음_화면() {
+        let cases: &[(&str, &Screen, &[&str], &[&str], &[&str])] = &[
+            (
+                "compress",
+                &COMPRESS,
+                &["form", "rows", "empty", "btn-add-files"],
+                &["each-note", "password", "enc-label", "pw-warn", "volume-text", "form-error", "job", "btn-job-cancel", "btn-job-open", "btn-job-close"],
+                &["job"],
+            ),
+            (
+                "extract",
+                &EXTRACT,
+                &["form", "browser", "tree"],
+                &["menu", "menu-name", "menu-error", "form-error", "job", "btn-job-cancel", "btn-job-open", "btn-job-close", "ov-password", "pw-error", "ov-conflict"],
+                &["job", "ov-password", "ov-conflict"],
+            ),
+            ("dragout", &DRAGOUT, &["job", "btn-job-cancel"], &["btn-job-close"], &["btn-job-close"]),
+            (
+                "main",
+                &MAIN,
+                &["toolbar", "tb-open", "empty"],
+                &["alert", "assoc", "workspace", "preview", "preview-img", "preview-msg", "s-name", "s-size", "s-date", "empty-folder", "marquee", "progress", "result", "st-enc", "toast", "pw-overlay", "pw-error", "rep-overlay", "rep-hint", "rep-table"],
+                &["workspace", "progress", "pw-overlay", "rep-overlay", "st-enc"],
+            ),
+            ("settings", &SETTINGS, &["btn-reset"], &["assoc-blocked", "error"], &[]),
+        ];
+        for (name, screen, shown, hidden, toggles) in cases {
+            let v = view(screen);
+            for id in *shown {
+                assert!(seen(by_id(&v, id)), "{name}: #{id} 가 처음에 보여야 함");
+            }
+            for id in *hidden {
+                assert!(!seen(by_id(&v, id)), "{name}: #{id} 가 처음에 숨어야 함");
+            }
+            for id in *toggles {
+                let e = by_id(&v, id);
+                set_shown(e, true);
+                assert!(seen(e), "{name}: #{id} 를 켜도 안 보임");
+                set_shown(e, false);
+                assert!(!seen(e), "{name}: #{id} 를 꺼도 보임");
+            }
+        }
+        // 환경설정 칸, 일반만 보임, 다른 칸을 켜면 보임
+        let v = view(&SETTINGS);
+        let pane = |p: &str| v.document().query_selector(&format!("[data-pane=\"{p}\"]")).unwrap();
+        assert!(seen(pane("general")));
+        for p in ["extract", "fileAssoc", "about"] {
+            assert!(!seen(pane(p)), "settings: {p} 칸이 처음에 숨어야 함");
+        }
+        set_shown(pane("general"), false);
+        set_shown(pane("about"), true);
+        assert!(!seen(pane("general")) && seen(pane("about")));
+    }
 }
