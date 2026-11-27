@@ -211,3 +211,81 @@ fn 세트_이름() {
     assert_eq!(egg_set_base("a.볼륨1.egg"), None);
     assert_eq!(egg_set_base("a.é.egg"), None);
 }
+
+/// 실물 분할 세트(tests/fixtures/split, 알집 산출물, alkegi/unegg 시험 자료 CC0) → 볼륨 1번 경로
+fn real_set(base: &str) -> String {
+    s(&fixture(&format!("split/{base}.vol1.egg")))
+}
+
+fn crc_hex(data: &[u8]) -> String {
+    let mut c = flate2::Crc::new();
+    c.update(data);
+    format!("{:08X}", c.sum())
+}
+
+/// 전체 해제 → 목록의 크기, CRC 와 파일 대조, 원본 기준값 (이름, 크기, CRC) 확인
+fn extract_real(base: &str, expect: &[(&str, u64, &str)]) {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+    use zipmania_archive::{ExtractOptions, ExtractResult, OverwriteMode, Progress};
+
+    let be = Unegg::new();
+    let arc = real_set(base);
+    let entries = be.list(&arc, None).unwrap();
+    be.test(&arc, None).unwrap();
+
+    let dest = tempdir(&format!("real_{base}"));
+    let opts = ExtractOptions {
+        archive: arc.clone(),
+        dest: s(&dest),
+        keep_paths: true,
+        overwrite: OverwriteMode::Overwrite,
+        password: None,
+        selected: Vec::new(),
+        decisions: Default::default(),
+    };
+    let mut prog = |_p: Progress| {};
+    match be.extract(&opts, &mut prog, Arc::new(AtomicBool::new(false))) {
+        ExtractResult::Done { status, .. } => assert_eq!(status, "ok", "{base}"),
+        ExtractResult::Failed(e) => panic!("{base} 해제 실패: {} {}", e.code, e.message),
+    }
+    for e in entries.iter().filter(|e| !e.is_dir) {
+        let data = std::fs::read(dest.join(&e.path)).unwrap();
+        assert_eq!(data.len() as u64, e.size, "{base}/{}", e.path);
+        if let Some(crc) = &e.crc {
+            assert_eq!(&crc_hex(&data), crc, "{base}/{}", e.path);
+        }
+    }
+    for (name, len, crc) in expect {
+        let data = std::fs::read(dest.join(name)).unwrap_or_else(|_| panic!("{base}: {name} 없음"));
+        assert_eq!(data.len() as u64, *len, "{base}/{name}");
+        assert_eq!(crc_hex(&data), *crc, "{base}/{name}");
+    }
+    let _ = std::fs::remove_dir_all(&dest);
+}
+
+#[test]
+fn 실물_분할_egg_압축본을_푼다() {
+    extract_real("split", &[("large_10M.txt", 10_485_774, "DEE4D582")]);
+}
+
+#[test]
+fn 실물_분할_egg_무압축본을_푼다() {
+    extract_real(
+        "split_store",
+        &[
+            ("part0.bin", 40_000, "CEE0AFEE"),
+            ("part1.bin", 40_000, "00BD73AD"),
+            ("part2.bin", 40_000, "18B848E0"),
+            ("part3.bin", 40_000, "D0333732"),
+        ],
+    );
+}
+
+#[test]
+fn 실물_분할_egg_중간_볼륨으로_연다() {
+    let mid = s(&fixture("split/split.vol5.egg"));
+    let bytes = Unegg::new().read_entry_to_memory(&mid, "large_10M.txt", None).unwrap();
+    assert_eq!(bytes.len(), 10_485_774);
+    assert_eq!(crc_hex(&bytes), "DEE4D582");
+}
