@@ -184,12 +184,12 @@ mod tests {
         assert!(m.contains("id=\"vrows\"") && !m.contains("{{"));
     }
 
-    /// 창 없는 뷰, 라이트 테마, 800x600 (창 없는 뷰는 set_bounds 가 레이아웃에 닿지 않아 html 크기로)
+    /// 창 없는 뷰, 라이트 테마, 800x600
     fn view(screen: &Screen) -> View {
         let v = View::new().unwrap();
+        v.set_bounds(0, 0, 800, 600);
         v.load_html(&html(screen, "ko")).unwrap();
-        let css = stylesheet(screen, crate::theme::preset("light", false)) + "\nhtml { width: 800px; height: 600px; }";
-        v.load_css(&css).unwrap();
+        v.load_css(&stylesheet(screen, crate::theme::preset("light", false))).unwrap();
         v
     }
 
