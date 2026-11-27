@@ -1,4 +1,5 @@
 //! 분할 볼륨 이름 규칙(<대상>.001 ..)과 읽기 스트림, 쓰기는 outfile::VolumeSet
+//! 분할 EGG 세트 이름, 같은 세트 볼륨 중복 제거(읽기는 unegg::volume)
 //! 7-Zip 규칙 = 통짜 바이트열을 볼륨 크기로 자른 것, 안의 포맷은 첫 볼륨을 뗀 이름의 확장자 (D3.18)
 
 use std::fs::File;
@@ -114,6 +115,48 @@ impl Seek for VolumeReader {
         self.pos = np as u64;
         Ok(self.pos)
     }
+}
+
+/// 분할 EGG 볼륨 이름의 세트 이름, name.vol3.egg → name, 규칙 밖 = None (D3.9)
+pub fn egg_set_base(file_name: &str) -> Option<&str> {
+    crate::backend::unegg::volume::split_vol_name(file_name).map(|(base, _)| base)
+}
+
+/// 같은 분할 EGG 세트의 볼륨 여럿 → 1번 볼륨 하나, 순서 유지, 세트 아닌 경로 = 그대로
+/// 1번 볼륨이 입력에 있으면 그 표기 그대로, 비교 = 정규 경로(구분자, 대소문자 무관)
+pub fn dedupe_sets(paths: &[String]) -> Vec<String> {
+    let key = |p: &Path| {
+        std::fs::canonicalize(p)
+            .unwrap_or_else(|_| p.to_path_buf())
+            .to_string_lossy()
+            .to_lowercase()
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for p in paths {
+        let path = Path::new(p);
+        let is_egg = path
+            .extension()
+            .and_then(|x| x.to_str())
+            .is_some_and(|x| x.eq_ignore_ascii_case("egg"));
+        let first = if is_egg {
+            crate::backend::unegg::volume::first_volume(path)
+        } else {
+            None
+        };
+        let (rep, k) = match first {
+            Some(f) => {
+                let k = key(&f);
+                let own = paths.iter().find(|q| key(Path::new(q.as_str())) == k);
+                (own.cloned().unwrap_or_else(|| f.to_string_lossy().into_owned()), k)
+            }
+            None => (p.clone(), key(path)),
+        };
+        if seen.insert(k) {
+            out.push(rep);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

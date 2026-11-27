@@ -18,8 +18,15 @@ pub fn tf(key: &'static str, lang: &str, args: &[(&str, &str)]) -> String {
 
 /// 백엔드 오류 → 그 언어의 문장, errors.<code> 가 없으면 message(한국어 원문)
 /// 파일 오류(output_error, io_error, read_error)는 message 끝의 OS 오류 원문(마지막 ": " 뒤, Windows 언어)만 보여 준다
+/// missing_volume 은 번역 + message 끝의 빠진 볼륨 이름
 pub fn err_text(code: &str, message: &str, lang: &str) -> String {
     let base = err_base(code, message, lang);
+    if code == "missing_volume" {
+        return match message.rsplit_once(": ") {
+            Some((_, name)) if !name.trim().is_empty() => format!("{base} ({})", name.trim()),
+            _ => base,
+        };
+    }
     if !matches!(code, "output_error" | "io_error" | "read_error") {
         return base;
     }
@@ -47,6 +54,7 @@ fn err_base(code: &str, message: &str, lang: &str) -> String {
         "output_error" => "errors.output_error",
         "invalid_volume" => "errors.invalid_volume",
         "stale_volume" => "errors.stale_volume",
+        "missing_volume" => "errors.missing_volume",
         "unsafe_path" => "errors.unsafe_path",
         "job_busy" => "errors.job_busy",
         "window_closed" => "errors.window_closed",
@@ -69,6 +77,14 @@ mod err_tests {
         assert_eq!(s, "다른 프로세스가 사용 중입니다. (os error 32)");
         assert_eq!(super::err_text("output_error", "", "en"), "Failed to write the output file.");
         assert_eq!(super::err_text("corrupt", "x: y", "en"), super::err_text("corrupt", "", "en"));
+    }
+
+    #[test]
+    fn 빠진_볼륨은_이름을_붙인다() {
+        let base = super::err_text("missing_volume", "", "en");
+        assert!(base.starts_with("A volume of the split archive is missing"));
+        assert_eq!(super::err_text("missing_volume", "분할 볼륨이 없습니다: a.vol3.egg", "en"), format!("{base} (a.vol3.egg)"));
+        assert_eq!(super::err_text("missing_volume", "분할 볼륨이 없습니다.", "en"), base);
     }
 }
 

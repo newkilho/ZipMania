@@ -72,14 +72,18 @@ Exit code:
   0 success / 1 warning (missing items, failed check, skipped) / 2 error
 ";
 
-/// 백엔드 오류 → 영어 문장, errors.<code> 의 en 번역, 없으면 code 그대로
+/// 백엔드 오류 → 영어 문장, errors.<code> 의 en 번역, 없으면 code 그대로, missing_volume 은 빠진 볼륨 이름 포함
 fn err_en(e: &zipmania_archive::ZipManiaError) -> String {
     let key = format!("errors.{}", e.code);
     let en = zipmania_i18n::lang_index("en");
+    let detail = match (e.code.as_str(), e.message.rsplit_once(": ")) {
+        ("missing_volume", Some((_, name))) if !name.trim().is_empty() => format!(": {}", name.trim()),
+        _ => String::new(),
+    };
     zipmania_i18n::STRINGS
         .iter()
         .find(|(k, _)| *k == key)
-        .map(|(_, v)| format!("{} ({})", v[en], e.code))
+        .map(|(_, v)| format!("{} ({}{detail})", v[en], e.code))
         .unwrap_or_else(|| e.code.clone())
 }
 
@@ -415,10 +419,10 @@ pub fn execute(cmd: &Cmd, out: &mut dyn Report) -> i32 {
         }
     };
     // 해제, 목록, 검사, 추가는 아카이브가 있어야 함, 없으면 백엔드의 뭉뚱그린 io_error 대신 이름을 알림
-    let archives: Vec<&String> = if cmd.verb == Verb::ExtractEach {
-        std::iter::once(&cmd.archive).chain(cmd.items.iter()).collect()
+    let archives: Vec<String> = if cmd.verb == Verb::ExtractEach {
+        std::iter::once(&cmd.archive).chain(cmd.items.iter()).cloned().collect()
     } else {
-        vec![&cmd.archive]
+        vec![cmd.archive.clone()]
     };
     if !matches!(cmd.verb, Verb::Create | Verb::Add) {
         if let Some(a) = archives.iter().find(|a| !Path::new(a.as_str()).is_file()) {
@@ -426,6 +430,11 @@ pub fn execute(cmd: &Cmd, out: &mut dyn Report) -> i32 {
             return 2;
         }
     }
+    let archives = if cmd.verb == Verb::ExtractEach {
+        zipmania_archive::volumes::dedupe_sets(&archives)
+    } else {
+        archives
+    };
     let router = Router::new(dll);
     let started = Instant::now();
     let code = match cmd.verb {
@@ -439,7 +448,7 @@ pub fn execute(cmd: &Cmd, out: &mut dyn Report) -> i32 {
                 if i > 0 {
                     out.line("");
                 }
-                let one = Cmd { archive: (*a).clone(), items: Vec::new(), ..cmd.clone() };
+                let one = Cmd { archive: a.clone(), items: Vec::new(), ..cmd.clone() };
                 run_extract(&one, &router, out)
             })
             .max()
@@ -640,12 +649,15 @@ fn run_create(cmd: &Cmd, router: &Router, out: &mut dyn Report) -> i32 {
     code
 }
 
-/// 아카이브 이름에서 확장자를 뗀 폴더 이름, 분할 .001 과 .tar.gz 류의 이중 확장자 포함
+/// 아카이브 이름에서 확장자를 뗀 폴더 이름, 분할 .001, 분할 EGG .volN.egg, .tar.gz 류의 이중 확장자 포함
 fn archive_stem(archive: &str) -> String {
     let name = Path::new(archive)
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("archive");
+    if let Some(base) = zipmania_archive::volumes::egg_set_base(name) {
+        return base.to_string();
+    }
     let mut stem = name;
     loop {
         let Some(i) = stem.rfind('.') else { break };
@@ -756,6 +768,7 @@ pub fn launch_gui(cmd: Cmd) {
                 gui_error(&format!("Archive not found: {a}"));
                 return;
             }
+            let archives = zipmania_archive::volumes::dedupe_sets(&archives);
             // -target:auto 는 목록이 필요, dll 을 못 열면 창이 같은 오류를 내므로 name 으로 진행
             let router = crate::paths::sevenzip_dll_file().ok().map(Router::new);
             let dest_of = |a: &str| -> String {
@@ -1077,6 +1090,9 @@ mod tests {
         #[cfg(not(windows))]
         assert_eq!(archive_stem("/x/backup.7z"), "backup");
         assert_eq!(archive_stem("backup.7z.001"), "backup");
+        assert_eq!(archive_stem("/x/photos.vol1.egg"), "photos");
+        assert_eq!(archive_stem("photos.VOL12.EGG"), "photos");
+        assert_eq!(archive_stem("v1.vol.egg"), "v1.vol");
         assert_eq!(archive_stem("src.tar.gz"), "src");
         assert_eq!(archive_stem("v1.2.zip"), "v1.2");
         assert_eq!(archive_stem("noext"), "noext");

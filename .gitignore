@@ -15,10 +15,9 @@ target
 *.sln
 *.sw?
 
-# 빌드 시점 설정, 절대 커밋 금지 — 견본은 .env.example
+# 옛 업데이트 주소 파일(이제 build.rs 의 상수, 2026-11-27) — 남아 있어도 읽지 않는다
 .env
 .env.*
-!.env.example
 
 # 내 맘
 *.bat

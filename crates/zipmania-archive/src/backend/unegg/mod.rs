@@ -2,7 +2,8 @@
 //!
 //! 모듈: reader(엔디안 독립 유일 지점), egg/alz(컨테이너 파서), codec(해제, 미지원 거부)
 //! , times, extract, 경로 정규화 = 백엔드 공용 crate::paths
-//! 미지원(AZO, ALZ 변형 BZip2, EGG BZip2/LZMA, 솔리드, 분할) 전부 unsupported 거부
+//! 분할 EGG = volume(볼륨 이어 붙이기)
+//! 미지원(AZO, ALZ 변형 BZip2, EGG BZip2/LZMA, 솔리드, 분할 ALZ) 전부 unsupported 거부
 //! 명세, 검증 현황, 설계 근거 (D3.9)
 
 pub mod alz;
@@ -12,6 +13,7 @@ pub mod egg;
 pub mod extract;
 pub mod reader;
 pub mod times;
+pub mod volume;
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -96,8 +98,11 @@ impl Unegg {
     }
 }
 
-/// 전체 일괄 읽기, 분할 볼륨 지원 시 여기가 다중 볼륨 리더
+/// 전체 일괄 읽기, 분할 EGG = 세트 전체를 이어 붙인 바이트열 (D3.9)
 fn load(archive: &str) -> Result<Vec<u8>, ZipManiaError> {
+    if let Some(set) = volume::resolve(std::path::Path::new(archive))? {
+        return volume::stitch(&set);
+    }
     std::fs::read(archive)
         .map_err(|e| ZipManiaError::new("io_error", format!("아카이브를 열지 못했습니다: {e}")))
 }
@@ -110,12 +115,6 @@ fn parse_items(data: &[u8], enc: crate::names::NameEnc) -> Result<Vec<Item>, Zip
             return Err(ZipManiaError::new(
                 "unsupported",
                 "솔리드 EGG 아카이브는 아직 지원하지 않습니다.",
-            ));
-        }
-        if ar.is_spanned() {
-            return Err(ZipManiaError::new(
-                "unsupported",
-                "분할된 EGG 아카이브는 아직 지원하지 않습니다.",
             ));
         }
         Ok(ar

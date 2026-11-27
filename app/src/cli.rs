@@ -121,6 +121,7 @@ fn dispatch(verb: Verb, paths: Vec<String>) {
         }
         Verb::ExtractHere => {
             // 여기에 풀기: 각 아카이브를 자기 부모 폴더에, 다중 = 순차 배치
+            let paths = zipmania_archive::volumes::dedupe_sets(&paths);
             if paths.len() > 1 {
                 let items =
                     paths.iter().map(|a| ExtractBatchItem { archive: a.clone(), dest: parent_dir(a) }).collect();
@@ -132,6 +133,7 @@ fn dispatch(verb: Verb, paths: Vec<String>) {
         }
         Verb::ExtractNewFolder => {
             // {이름}에 풀기: 단일=<부모>/<이름>, 다중=모두 <부모>/<현재폴더명> 한 폴더에
+            let paths = zipmania_archive::volumes::dedupe_sets(&paths);
             if paths.len() > 1 {
                 let dest = current_folder_dest(&paths[0]);
                 let items = paths.iter().map(|a| ExtractBatchItem { archive: a.clone(), dest: dest.clone() }).collect();
@@ -156,6 +158,7 @@ fn dispatch(verb: Verb, paths: Vec<String>) {
             }
         }
         Verb::ExtractEachNewFolder | Verb::ExtractEachSmart => {
+            let paths = zipmania_archive::volumes::dedupe_sets(&paths);
             let items =
                 paths.iter().map(|a| ExtractBatchItem { archive: a.clone(), dest: new_folder_dest(a) }).collect();
             open_extract_batch(items);
@@ -200,11 +203,15 @@ fn parent_dir(p: &str) -> String {
     Path::new(p).parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-/// <부모>/<확장자 하나 제거한 이름> (예: backup.tar.gz → backup.tar)
+/// <부모>/<확장자 하나 제거한 이름> (예: backup.tar.gz → backup.tar, 분할 EGG name.vol1.egg → name)
 fn new_folder_dest(p: &str) -> String {
     let path = Path::new(p);
     let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "extracted".to_string());
+    let egg_set = path.file_name().and_then(|s| s.to_str()).and_then(zipmania_archive::volumes::egg_set_base);
+    let stem = match egg_set {
+        Some(base) => base.to_string(),
+        None => path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "extracted".to_string()),
+    };
     parent.join(stem).to_string_lossy().to_string()
 }
 

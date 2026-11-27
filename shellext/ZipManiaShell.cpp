@@ -131,6 +131,20 @@ static std::wstring Stem(const std::wstring& path)
     return (dot == std::wstring::npos || dot == 0) ? name : name.substr(0, dot);
 }
 
+// 풀기 폴더 이름, 분할 EGG name.vol3.egg → name(앱 volumes::egg_set_base 와 같은 규칙), 그 밖은 Stem
+static std::wstring ExtractStem(const std::wstring& path)
+{
+    std::wstring stem = Stem(path);
+    if (ExtOf(path) != L"egg") return stem;
+    size_t dot = stem.find_last_of(L'.');
+    if (dot == std::wstring::npos || dot == 0) return stem;
+    std::wstring tag = ToLower(stem.substr(dot + 1));
+    if (tag.size() < 4 || tag.compare(0, 3, L"vol") != 0) return stem;
+    for (size_t i = 3; i < tag.size(); ++i)
+        if (!iswdigit(tag[i])) return stem;
+    return stem.substr(0, dot);
+}
+
 // 폴더 여부, 경로가 없거나 읽지 못하면 false
 static bool IsDirectory(const std::wstring& path)
 {
@@ -370,7 +384,7 @@ static std::vector<MenuEntry> BuildEntries(const std::vector<std::wstring>& file
     for (const auto& f : files)
         if (IsArchive(f)) anyArchive = true;
 
-    const std::wstring stem = Stem(files.front());
+    const std::wstring stem = ExtractStem(files.front());
     // 다중 선택 = 현재 폴더명, 단일 = ArchiveStem(폴더는 이름 그대로)
     const std::wstring name =
         count > 1 ? ParentFolderName(files.front()) : ArchiveStem(files.front());

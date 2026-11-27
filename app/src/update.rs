@@ -4,7 +4,7 @@
 
 // 이식 중 미호출(메인 창 이식 뒤 spawn 연결), 완료 시 제거
 
-/// 조회 주소, 저장소 루트 .env 의 UPDATE_URL 을 build.rs 가 박는다, 앱마다 다름
+/// 조회 주소, build.rs 가 박음(그 안의 상수, 환경 변수 UPDATE_URL 이 이김) (U1)
 const UPDATE_URL: &str = env!("UPDATE_URL");
 
 /// 백그라운드 업데이트 확인(실패는 무시), 스레드 생성 + 다이얼로그도 그 스레드에서, main = 메인 창 HWND

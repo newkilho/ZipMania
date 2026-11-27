@@ -208,9 +208,49 @@ impl EggArchive {
         self.extras.contains_key(&SIG_SOLID)
     }
 
-    pub fn is_spanned(&self) -> bool {
-        self.extras.contains_key(&SIG_SPLIT)
+}
+
+/// 볼륨 머리 = 글로벌 헤더 + 아카이브 확장필드 + END, len = 그 바이트 수 (D3.9)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Head {
+    pub id: u32,
+    pub prev: u32,
+    pub next: u32,
+    pub len: usize,
+}
+
+impl Head {
+    /// 앞뒤 볼륨이 있는 분할 세트의 일원인가
+    pub fn in_set(&self) -> bool {
+        self.prev != 0 || self.next != 0
     }
+}
+
+/// 볼륨 머리 읽기, 분할 필드 = prev id u32, next id u32 (없으면 0, 0)
+pub fn read_head(data: &[u8]) -> Result<Head, ZipManiaError> {
+    let mut r = Reader::new(data);
+    if r.peek_u32() != Some(SIG_EGG) {
+        return Err(ZipManiaError::new("unsupported", "EGG 시그니처가 아닙니다."));
+    }
+    r.u32()?;
+    let _version = r.u16()?;
+    let id = r.u32()?;
+    let _reserved = r.u32()?;
+    let extras = read_extras(&mut r)?;
+    let (prev, next) = match extras.get(&SIG_SPLIT) {
+        Some(e) if e.data.len() >= 8 => (
+            u32::from_le_bytes([e.data[0], e.data[1], e.data[2], e.data[3]]),
+            u32::from_le_bytes([e.data[4], e.data[5], e.data[6], e.data[7]]),
+        ),
+        Some(_) => return Err(ZipManiaError::new("corrupt", "분할 정보가 잘렸습니다.")),
+        None => (0, 0),
+    };
+    Ok(Head {
+        id,
+        prev,
+        next,
+        len: r.pos(),
+    })
 }
 
 /// 선두가 EGG 시그니처인가
