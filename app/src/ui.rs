@@ -83,7 +83,7 @@ pub fn stylesheet(screen: &Screen, theme: &Preset) -> String {
 pub fn apply_theme(view: &View, screen: &Screen, theme: &Preset) {
     let dark = theme.dark;
     klib_caption::set_theme(dark);
-    crate::wnd::set_caption_color(Some(theme.caption()));
+    crate::wnd::set_caption_color(Some(crate::theme::caption(theme)));
     let _ = view.load_css(&stylesheet(screen, theme));
     let doc = view.document();
     doc.set_media(dark, false);
@@ -184,6 +184,13 @@ mod tests {
         assert!(m.contains("id=\"vrows\"") && !m.contains("{{"));
     }
 
+    /// 뷰 시험 직렬화, 엔진 = UI 스레드 하나 전제(병렬이면 레이아웃 값이 섞임)
+    static VIEWS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn view_lock() -> std::sync::MutexGuard<'static, ()> {
+        VIEWS.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// 창 없는 뷰, 라이트 테마, 800x600
     fn view(screen: &Screen) -> View {
         let v = View::new().unwrap();
@@ -206,6 +213,7 @@ mod tests {
     /// 화면마다 처음에 보이는 것 / 숨은 것, 숨긴 것을 켜면 보이고 다시 끄면 숨음
     #[test]
     fn 처음_화면() {
+        let _g = view_lock();
         let cases: &[(&str, &Screen, &[&str], &[&str], &[&str])] = &[
             (
                 "compress",
@@ -257,5 +265,60 @@ mod tests {
         klib_dom::show_el(pane("general"), false);
         klib_dom::show_el(pane("about"), true);
         assert!(!seen(pane("general")) && seen(pane("about")));
+    }
+
+    /// 압축 창 설정 칸 요소의 (y, 높이), 입력 목록 행 n 개
+    fn compress_layout(n: usize) -> Vec<(String, f32, f32)> {
+        let v = view(&COMPRESS);
+        let doc = v.document();
+        let rows = by_id(&v, "rows");
+        klib_dom::show_el(by_id(&v, "empty"), n == 0);
+        for i in 0..n {
+            let item = doc.create_element("div").unwrap();
+            item.set_attribute("class", "item").unwrap();
+            let name = doc.create_element("span").unwrap();
+            name.set_attribute("class", "c-name").unwrap();
+            name.append_child(doc.create_text(&format!("photo_{i:03}.jpg")).unwrap()).unwrap();
+            item.append_child(name).unwrap();
+            rows.append_child(item).unwrap();
+        }
+        ["output", "format", "volume", "verify-after", "level", "each-mode", "btn-start"]
+            .iter()
+            .map(|id| {
+                let r = by_id(&v, id).bounding_rect();
+                (id.to_string(), r.y, r.h)
+            })
+            .collect()
+    }
+
+    /// 행이 많아도 설정 칸 높이 유지, 창 안, 위에서 아래로 겹치지 않음
+    #[test]
+    fn 행이_많아도_압축_설정_칸이_눌리지_않는다() {
+        let _g = view_lock();
+        let base = compress_layout(0);
+        let many = compress_layout(50);
+        let mut prev_bottom = 0.0f32;
+        for ((id, _, h0), (_, y, h)) in base.iter().zip(&many) {
+            assert!((h - h0).abs() < 0.5, "#{id} 높이 {h0} -> {h}");
+            assert!(*y + 0.5 >= prev_bottom, "#{id} 가 위 요소와 겹침 (y {y}, 위 끝 {prev_bottom})");
+            assert!(y + h <= 600.5, "#{id} 가 창 밖 (y {y}, h {h})");
+            prev_bottom = y + h;
+        }
+    }
+
+    /// 프리셋 바탕색이 실제로 칠해짐(밝은 것, 어두운 것)
+    #[test]
+    fn 프리셋_색이_화면에_칠해진다() {
+        let _g = view_lock();
+        for (id, bg) in [("sepia", "f8f1e3"), ("midnight", "0f1626")] {
+            let p = crate::theme::preset(id, false);
+            let v = View::new().unwrap();
+            v.set_bounds(0, 0, 800, 600);
+            v.load_html(&html(&SETTINGS, "ko")).unwrap();
+            v.load_css(&stylesheet(&SETTINGS, p)).unwrap();
+            v.document().set_media(p.dark, false);
+            let d = v.dump().to_lowercase();
+            assert!(d.contains(bg), "{id}: {}", &d[d.find("## paint").unwrap_or(0)..].chars().take(600).collect::<String>());
+        }
     }
 }
