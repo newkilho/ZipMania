@@ -18,6 +18,8 @@ use crate::{ui, wnd};
 const CLASS: &str = "ZipManiaSettings";
 const WIDTH: i32 = 780;
 const HEIGHT: i32 = 560;
+/// 선택 창 복귀 뒤 지연 재읽기 타이머
+const TIMER_ASSOC_RECHECK: usize = 1;
 
 struct State {
     hwnd: HWND,
@@ -109,7 +111,7 @@ struct Handler {
 
 impl wnd::Handler for Handler {
     /// 선택 창에서 돌아왔을 때 뒷정리 + 결과 재읽기, 선택 창의 종료 시점은 알 수 없다
-    fn activate(&self, _win: &Window, active: bool) {
+    fn activate(&self, win: &Window, active: bool) {
         let opened = {
             let mut s = self.state.borrow_mut();
             let o = active && s.picker_opened;
@@ -120,6 +122,14 @@ impl wnd::Handler for Handler {
         };
         if opened {
             crate::assoc_picker::finish();
+            refresh_assoc_status(&self.state);
+            wnd::set_timer(win.hwnd, TIMER_ASSOC_RECHECK, 1500);
+        }
+    }
+
+    fn timer(&self, win: &Window, id: usize) {
+        if id == TIMER_ASSOC_RECHECK {
+            wnd::kill_timer(win.hwnd, TIMER_ASSOC_RECHECK);
             refresh_assoc_status(&self.state);
         }
     }
