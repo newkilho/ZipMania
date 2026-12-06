@@ -37,7 +37,7 @@ use super::Progress;
 
 // 엔진 중립 옵션, 상수 = crate::formats, 기존 경로 호환용 재노출
 pub use crate::formats::{CompressFormat, OverwriteMode, READ_EXTS};
-use crate::formats::ext_of;
+use crate::formats::derived_entry_name;
 
 /// 출력 포맷 → 핸들러 CLSID 포맷 id(bit 16-23), CompressFormat 배치 금지
 fn clsid_id(format: CompressFormat) -> u8 {
@@ -281,38 +281,6 @@ unsafe fn collect_meta_checked(
         out.push((path, dir_res.unwrap_or(false)));
     }
     (out, unreadable)
-}
-
-/// 이름 없는 항목(.bz2/.xz/.z) → 아카이브 파일명에서 유도
-/// tar 별칭(.tgz/.tbz2/.txz) = .tar 부착, 백업.tgz → 백업.tar, 원본.txt.bz2 → 원본.txt
-fn derived_entry_name(archive: &str) -> String {
-    // 분할이면 .001 을 뗀 이름 기준
-    let split = crate::volumes::split_base(Path::new(archive));
-    let archive = split
-        .as_ref()
-        .map(|b| b.to_string_lossy().to_string())
-        .unwrap_or_else(|| archive.to_string());
-    let archive = archive.as_str();
-    let p = Path::new(archive);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-    if stem.is_empty() {
-        return "data".to_string();
-    }
-    // tar 별칭 → .tar 복원
-    let tar_alias = matches!(
-        ext_of(archive).as_str(),
-        "tgz" | "tpz" | "tbz" | "tbz2" | "txz" | "taz" | "tzst"
-    );
-    if tar_alias {
-        return format!("{stem}.tar");
-    }
-    // 확장자 없음 → 유도 이름 = 파일명 → 원본 덮어씀
-    let same_as_archive = p.file_name().and_then(|s| s.to_str()) == Some(stem);
-    if same_as_archive {
-        format!("{stem}.out")
-    } else {
-        stem.to_string()
-    }
 }
 
 // ─────────────────────────── 백엔드 ───────────────────────────

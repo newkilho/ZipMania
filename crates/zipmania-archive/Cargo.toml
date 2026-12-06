@@ -27,6 +27,7 @@ time = { version = "0.3.55", features = ["local-offset"] }
 # macOS 는 7-Zip 이 흉내 내는 COM 이라 interface/implement 매크로만 쓰고 BSTR 은 쓰지 않는다(D3.22).
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 windows-core = "0.61"
+kpack-format = { path = "../../../../../Component/Rust/KPack/crates/kpack-format" }   # xz 자체 엔진(KPack, 7-Zip C/asm 해제기 포함, D3.32)
 
 # macOS 압축 항목 이름 NFC 정규화(inputs.rs), 파일 시스템이 주는 NFD 이름이 다른 OS 에서 자모로 갈라진다(D3.22).
 [target.'cfg(target_os = "macos")'.dependencies]

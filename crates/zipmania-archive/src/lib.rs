@@ -20,6 +20,8 @@ pub mod volumes;
 // ── 공개 API 재노출 ──
 #[cfg(any(windows, target_os = "macos"))]
 pub use backend::sevenzip::SevenZip;
+#[cfg(any(windows, target_os = "macos"))]
+pub use backend::kpack::Kpack;
 pub use backend::unegg::Unegg;
 pub use backend::unzip::Unzip;
 pub use backend::{

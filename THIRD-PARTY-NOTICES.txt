@@ -151,6 +151,14 @@
 	PUBLIC DOMAIN (CC0-1.0 or MIT-0)
 
 
+* LZMA SDK (LZMA/LZMA2 decoder C and assembly code from 7-Zip 26.06)
+  https://www.7-zip.org/sdk.html
+
+	Written by Igor Pavlov. Used to decompress xz files.
+
+	PUBLIC DOMAIN
+
+
 * crc32fast 1.5.0  https://github.com/srijs/rust-crc32fast
 
 	Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
@@ -158,12 +166,13 @@
 	MIT License - see [MIT License] below.
 
 
-* RustCrypto (aes 0.9.2, sha1 0.11.0, hmac 0.13.0, pbkdf2 0.13.0)
+* RustCrypto (aes 0.9.2, sha1 0.11.0, sha2 0.11.0, hmac 0.13.0, pbkdf2 0.13.0)
   https://github.com/RustCrypto
 
 	Copyright (c) 2018-2024 The RustCrypto Project Developers
 
-	Used for AES-256 encryption in 7z and zip archives.
+	Used for AES-256 encryption in 7z and zip archives, and SHA-256 checks
+	in xz files.
 
 	MIT License - see [MIT License] below.
 

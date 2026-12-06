@@ -113,8 +113,8 @@ pub const READ_EXTS: &[&str] = &[
 /// 겹치면 먼저 등록된 쪽이 가로챔, 검사 = 백엔드_분담이_정본을_덮는다
 pub const SEVENZIP_EXTS: &[&str] = &[
     "7z", "rar", "r00", "arj", "lzh", "lha", "cab", //
-    "tar", "ova", "gz", "gzip", "tgz", "tpz", "bz2", "bzip2", "tbz", "tbz2", "xz", "txz", "zst",
-    "tzst", "z", "taz", "lzma", //
+    "tar", "ova", "gz", "gzip", "tgz", "tpz", "bz2", "bzip2", "tbz", "tbz2", "zst", "tzst", "z",
+    "taz", "lzma", //
     "iso", "img", "udf", "wim", "swm", "esd", "dmg", "squashfs", //
     "msi", "msp", "msm", "cpio", "rpm", "deb", "xar", "pkg", "chm", "nsis", //
     "001", //
@@ -123,6 +123,9 @@ pub const SEVENZIP_EXTS: &[&str] = &[
 
 /// unzip 담당 = ZIP 계열 전부(읽기, 쓰기 동일 목록), 001 추가 금지 — 7z 분할 조각
 pub const UNZIP_EXTS: &[&str] = &["zip", "zipx", "jar", "cbz"];
+
+/// kpack 백엔드(자체 엔진) 담당 확장자 (D3.32)
+pub const KPACK_EXTS: &[&str] = &["xz", "txz"];
 
 /// unegg 백엔드(순수 Rust) 담당 확장자
 pub const UNEGG_EXTS: &[&str] = &["egg", "alz"];
@@ -134,6 +137,38 @@ pub fn ext_of(path: &str) -> String {
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default()
+}
+
+/// 이름 없는 항목(.bz2/.xz/.z) → 아카이브 파일명에서 유도
+/// tar 별칭(.tgz/.tbz2/.txz) = .tar 부착, 백업.tgz → 백업.tar, 원본.txt.bz2 → 원본.txt
+pub fn derived_entry_name(archive: &str) -> String {
+    // 분할이면 .001 을 뗀 이름 기준
+    let split = crate::volumes::split_base(std::path::Path::new(archive));
+    let archive = split
+        .as_ref()
+        .map(|b| b.to_string_lossy().to_string())
+        .unwrap_or_else(|| archive.to_string());
+    let archive = archive.as_str();
+    let p = std::path::Path::new(archive);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    if stem.is_empty() {
+        return "data".to_string();
+    }
+    // tar 별칭 → .tar 복원
+    let tar_alias = matches!(
+        ext_of(archive).as_str(),
+        "tgz" | "tpz" | "tbz" | "tbz2" | "txz" | "taz" | "tzst"
+    );
+    if tar_alias {
+        return format!("{stem}.tar");
+    }
+    // 확장자 없음 → 유도 이름 = 파일명 → 원본 덮어씀
+    let same_as_archive = p.file_name().and_then(|s| s.to_str()) == Some(stem);
+    if same_as_archive {
+        format!("{stem}.out")
+    } else {
+        stem.to_string()
+    }
 }
 
 /// 경로가 READ_EXTS 소속 확장자인가, 소비자용 편의 함수
@@ -210,11 +245,12 @@ mod ext_tests {
 
     #[test]
     fn 백엔드_분담이_정본을_덮는다() {
-        // 백엔드 3개가 정본을 빈틈없이, 겹침없이 분담
-        let lists: [(&str, &[&str]); 3] = [
+        // 백엔드 4개가 정본을 빈틈없이, 겹침없이 분담
+        let lists: [(&str, &[&str]); 4] = [
             ("sevenzip", SEVENZIP_EXTS),
             ("unzip", UNZIP_EXTS),
             ("unegg", UNEGG_EXTS),
+            ("kpack", KPACK_EXTS),
         ];
         // 겹치면 먼저 등록된 백엔드가 가로챔 → 라우팅이 조용히 어긋남
         for (i, (an, a)) in lists.iter().enumerate() {

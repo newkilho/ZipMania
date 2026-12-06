@@ -5,6 +5,9 @@
 /// 타 플랫폼: 컴파일 제외 → Router 가 unsupported 반환
 #[cfg(any(windows, target_os = "macos"))]
 pub mod sevenzip;
+/// xz 자체 엔진(KPack), 7z.dll 과 같은 플랫폼 게이팅 (D3.32)
+#[cfg(any(windows, target_os = "macos"))]
+pub mod kpack;
 pub mod unegg;
 pub mod unzip;
 
@@ -473,6 +476,12 @@ fn default_backends(cfg: &BackendConfig) -> Vec<Box<dyn ArchiveBackend>> {
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Box::new(sevenzip::SevenZip::new(cfg.sevenzip_dll.clone())));
 
+    // xz 자체 엔진, 미담당분(BCJ/Delta 필터, 손상) 은 이 백엔드 안에서 7z 로 위임 (D3.32)
+    #[cfg(any(windows, target_os = "macos"))]
+    v.push(Box::new(kpack::Kpack::with_fallback(Box::new(
+        sevenzip::SevenZip::new(cfg.sevenzip_dll.clone()),
+    ))));
+
     // Linux 이식 슬롯, 구현체 완성 후 아래를 실제 등록으로 교체, (D3.5)
     //  #[cfg(target_os = "linux")]
     // v.push(Box::new(libarchive::LibArchive::new()));
@@ -767,6 +776,15 @@ mod unegg_routing_tests {
             assert_eq!(r.for_archive(p).id(), "unzip", "{p}");
         }
         assert_eq!(r.for_format("zip").id(), "unzip");
+    }
+
+    #[test]
+    #[cfg(any(windows, target_os = "macos"))]
+    fn xz_는_kpack_백엔드가_맡는다() {
+        let r = Router::new(PathBuf::from("7z.dll"));
+        for p in ["a.xz", "a.txz", "A.TAR.XZ"] {
+            assert_eq!(r.for_archive(p).id(), "kpack", "{p}");
+        }
     }
 
     #[test]
