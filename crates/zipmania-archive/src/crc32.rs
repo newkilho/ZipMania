@@ -3,51 +3,25 @@
 
 use std::sync::{Arc, Mutex};
 
-/// 컴파일 타임 생성 CRC-32 룩업 테이블
-const fn make_table() -> [u32; 256] {
-    let mut table = [0u32; 256];
-    let mut i = 0usize;
-    while i < 256 {
-        let mut c = i as u32;
-        let mut k = 0;
-        while k < 8 {
-            c = if c & 1 != 0 {
-                0xEDB8_8320 ^ (c >> 1)
-            } else {
-                c >> 1
-            };
-            k += 1;
-        }
-        table[i] = c;
-        i += 1;
-    }
-    table
-}
-
-static CRC_TABLE: [u32; 256] = make_table();
-
-/// 누적 CRC-32 상태
+/// 누적 CRC-32 상태(crc32fast, SIMD)
+#[derive(Clone)]
 pub struct Crc32 {
-    state: u32,
+    h: crc32fast::Hasher,
 }
 
 impl Crc32 {
     pub fn new() -> Self {
-        Crc32 { state: 0xFFFF_FFFF }
+        Crc32 { h: crc32fast::Hasher::new() }
     }
 
     /// 바이트 슬라이스 누적
     pub fn update(&mut self, buf: &[u8]) {
-        let mut c = self.state;
-        for &b in buf {
-            c = CRC_TABLE[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
-        }
-        self.state = c;
+        self.h.update(buf);
     }
 
     /// 최종 CRC-32 값
     pub fn finalize(&self) -> u32 {
-        self.state ^ 0xFFFF_FFFF
+        self.h.clone().finalize()
     }
 }
 

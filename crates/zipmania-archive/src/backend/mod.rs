@@ -336,6 +336,10 @@ pub fn name_encoding(archive: &str) -> Option<crate::names::NameEnc> {
     } else if crate::formats::UNEGG_EXTS.contains(&ext.as_str()) {
         unegg::name_encoding(archive)
     } else {
+        #[cfg(any(windows, target_os = "macos"))]
+        if crate::formats::KPACK_EXTS.contains(&ext.as_str()) {
+            return kpack::name_encoding(archive);
+        }
         None
     }
 }
@@ -472,15 +476,15 @@ fn default_backends(cfg: &BackendConfig) -> Vec<Box<dyn ArchiveBackend>> {
     #[cfg(not(any(windows, target_os = "macos")))]
     v.push(Box::new(unzip::Unzip::new()));
 
-    // ── Windows: 7z.dll, macOS: 7z.so, in-process COM (D3.22) ──
-    #[cfg(any(windows, target_os = "macos"))]
-    v.push(Box::new(sevenzip::SevenZip::new(cfg.sevenzip_dll.clone())));
-
-    // xz 자체 엔진, 미담당분(BCJ/Delta 필터, 손상) 은 이 백엔드 안에서 7z 로 위임 (D3.32)
+    // 자체 엔진 KPack, 7z/tar 쓰기도 여기, 미담당분(아직 옮기지 않은 형식, 손상)은 이 백엔드 안에서 7z 로 위임 (D3.32)
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Box::new(kpack::Kpack::with_fallback(Box::new(
         sevenzip::SevenZip::new(cfg.sevenzip_dll.clone()),
     ))));
+
+    // ── Windows: 7z.dll, macOS: 7z.so, in-process COM (D3.22) ──
+    #[cfg(any(windows, target_os = "macos"))]
+    v.push(Box::new(sevenzip::SevenZip::new(cfg.sevenzip_dll.clone())));
 
     // Linux 이식 슬롯, 구현체 완성 후 아래를 실제 등록으로 교체, (D3.5)
     //  #[cfg(target_os = "linux")]
@@ -722,7 +726,7 @@ mod platform_tests {
     fn 주_엔진_플랫폼은_7z_백엔드를_등록한다() {
         let ids = default_router().backend_ids();
         assert!(ids.contains(&"sevenzip"), "등록된 백엔드: {ids:?}");
-        assert_eq!(default_router().for_archive("a.7z").id(), "sevenzip");
+        assert_eq!(default_router().for_archive("a.rar").id(), "sevenzip");
         // 확장자 미상이어도 7z 가 내용으로 판별
         assert_eq!(default_router().for_archive("확장자없음").id(), "sevenzip");
     }
@@ -764,7 +768,7 @@ mod unegg_routing_tests {
     #[cfg(any(windows, target_os = "macos"))]
     fn 나머지_확장자는_7z_백엔드가_맡는다() {
         let r = Router::new(PathBuf::from("7z.dll"));
-        assert_eq!(r.for_archive("a.7z").id(), "sevenzip");
+        assert_eq!(r.for_archive("a.7z").id(), "kpack");
         assert_eq!(r.for_archive("a.rar").id(), "sevenzip");
     }
 

@@ -1,7 +1,9 @@
-//! xz 백엔드 시험, 7z.exe 가 만든 파일을 7z.dll 과 같게 푸는지 대조 (D3.32)
+//! KPack 백엔드 시험, 7z.exe 가 만든 파일을 7z.dll 과 같게 푸는지 대조 (D3.32)
 
+use super::arch::{open, Opened};
 use super::*;
 use crate::backend::sevenzip::SevenZip;
+use crate::formats::OverwriteMode;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
@@ -150,16 +152,14 @@ fn 이름_규칙은_7z_백엔드와_같다() {
 }
 
 #[test]
-fn 지원하지_않는_필터는_7z_로_넘긴다() {
+fn bcj_필터_xz_도_우리가_푼다() {
     let t = Tmp::new("bcj");
     let data = corpus(200_000, 11);
     let arc = make_xz(&t, &data, "bcj.xz", &["-mf=BCJ"]);
-    assert!(matches!(open(&arc), Ok(Opened::Delegate(_))));
+    assert!(matches!(open(&arc, None), Ok(Opened::Mine(_))));
     let dest = t.s("out");
-    assert_eq!(status(&kp().extract(&opts(&arc, &dest), &mut |_| {}, no_cancel())), "ok");
+    assert_eq!(status(&Kpack::new().extract(&opts(&arc, &dest), &mut |_| {}, no_cancel())), "ok");
     assert!(std::fs::read(t.0.join("out/bcj")).unwrap() == data);
-    let e = Kpack::new().list(&arc, None).unwrap_err();
-    assert_eq!(e.code, "unsupported");
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn 손상되면_경고하고_기존_파일을_지킨다() {
     let k = b.len() / 2;
     b[k] ^= 0x10;
     std::fs::write(&arc, &b).unwrap();
-    assert!(matches!(open(&arc), Ok(Opened::Mine(_))), "블록 안 손상은 우리 몫");
+    assert!(matches!(open(&arc, None), Ok(Opened::Mine(_))), "블록 안 손상은 우리 몫");
 
     let dest = t.0.join("out");
     std::fs::create_dir_all(&dest).unwrap();
@@ -195,7 +195,7 @@ fn 잘린_파일은_7z_로_넘긴다() {
     let arc = make_xz(&t, &data, "cut.xz", &[]);
     let b = std::fs::read(&arc).unwrap();
     std::fs::write(&arc, &b[..b.len() - 20]).unwrap();
-    assert!(matches!(open(&arc), Ok(Opened::Delegate(_))));
+    assert!(matches!(open(&arc, None), Ok(Opened::Delegate(_))));
 }
 
 #[test]
@@ -212,9 +212,12 @@ fn 취소하면_파일을_남기지_않는다() {
 fn 메모리_해제는_실제_출력에_상한을_건다() {
     let t = Tmp::new("cap");
     let arc = make_xz(&t, &vec![0u8; 1 << 20], "z.xz", &[]);
-    let Ok(Opened::Mine(xz)) = open(&arc) else { panic!("열지 못함") };
-    let e = decode_to_vec(xz, 1000).unwrap_err();
-    assert_eq!(e.code, "corrupt");
+    let Ok(Opened::Mine(a)) = open(&arc, None) else { panic!("열지 못함") };
+    let cancel = AtomicBool::new(false);
+    let mode = Mode::Mem { limit: 1000, out: Vec::new(), over: false };
+    let mut sink = Sink::new(a.entries(), None, mode, &cancel, None);
+    assert!(a.extract(&arc, None, &mut sink).is_err());
+    assert!(matches!(sink.mode, Mode::Mem { over: true, ref out, .. } if out.len() <= 1000));
     let mut seen = Vec::new();
     let rep = kp()
         .scan_report(&arc, None, 4096, Box::new(move |_, b| { seen.push(b.len()); "clean".into() }), &mut |_| {}, no_cancel())
