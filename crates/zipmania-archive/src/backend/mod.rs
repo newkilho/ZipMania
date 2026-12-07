@@ -726,7 +726,7 @@ mod platform_tests {
     fn 주_엔진_플랫폼은_7z_백엔드를_등록한다() {
         let ids = default_router().backend_ids();
         assert!(ids.contains(&"sevenzip"), "등록된 백엔드: {ids:?}");
-        assert_eq!(default_router().for_archive("a.rar").id(), "sevenzip");
+        assert_eq!(default_router().for_archive("a.iso").id(), "sevenzip");
         // 확장자 미상이어도 7z 가 내용으로 판별
         assert_eq!(default_router().for_archive("확장자없음").id(), "sevenzip");
     }
@@ -769,7 +769,8 @@ mod unegg_routing_tests {
     fn 나머지_확장자는_7z_백엔드가_맡는다() {
         let r = Router::new(PathBuf::from("7z.dll"));
         assert_eq!(r.for_archive("a.7z").id(), "kpack");
-        assert_eq!(r.for_archive("a.rar").id(), "sevenzip");
+        assert_eq!(r.for_archive("a.rar").id(), "kpack");
+        assert_eq!(r.for_archive("a.iso").id(), "sevenzip");
     }
 
     /// zip 계열 = unzip 전담, 7z 보다 뒤에 등록되면 영영 호출 안 됨 → 등록 순서 역전 검사

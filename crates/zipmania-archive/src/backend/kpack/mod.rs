@@ -3,6 +3,7 @@
 //! 미담당분(아직 옮기지 않은 형식, 구조 손상) → 자기 필드의 폴백(7z.dll)으로 위임, 판정은 arch::open 한 곳뿐
 
 mod arch;
+mod fmts;
 mod sink;
 mod write;
 
@@ -10,6 +11,8 @@ mod write;
 mod tests;
 #[cfg(test)]
 mod tests_sz;
+#[cfg(test)]
+mod tests_b;
 
 use std::io::Write;
 use std::path::Path;

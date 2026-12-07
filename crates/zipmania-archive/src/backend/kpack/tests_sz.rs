@@ -8,24 +8,24 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::process::Command;
 
-fn bin(name: &str) -> PathBuf {
+pub(super) fn bin(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("app").join("binaries").join(name)
 }
 
-fn sz() -> SevenZip {
+pub(super) fn sz() -> SevenZip {
     SevenZip::new(bin(crate::backend::sevenzip::ffi::LIB_FILE))
 }
 
-struct Tmp(PathBuf);
+pub(super) struct Tmp(pub(super) PathBuf);
 
 impl Tmp {
-    fn new(tag: &str) -> Self {
+    pub(super) fn new(tag: &str) -> Self {
         let p = std::env::temp_dir().join(format!("zm_kpsz_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         Tmp(p)
     }
-    fn s(&self, rel: &str) -> String {
+    pub(super) fn s(&self, rel: &str) -> String {
         self.0.join(rel).to_string_lossy().into_owned()
     }
 }
@@ -37,7 +37,7 @@ impl Drop for Tmp {
 }
 
 /// 압축이 되는 글
-fn text(n: usize, seed: u64) -> Vec<u8> {
+pub(super) fn text(n: usize, seed: u64) -> Vec<u8> {
     let words = ["압축 ", "zip ", "mania ", "블록 ", "lzma2 ", "\n"];
     let mut x = seed | 1;
     let mut out = Vec::with_capacity(n);
@@ -68,7 +68,7 @@ fn make_src(t: &Tmp) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// 7z.exe 실행, 성공 필수
-fn z(t: &Tmp, args: &[&str]) {
+pub(super) fn z(t: &Tmp, args: &[&str]) {
     let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE)).current_dir(&t.0).args(args).output().expect("7z.exe");
     assert!(o.status.success(), "7z {args:?}: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
 }
@@ -78,7 +78,7 @@ fn z_ok(t: &Tmp, args: &[&str]) -> bool {
     Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE)).current_dir(&t.0).args(args).output().unwrap().status.success()
 }
 
-fn opts(archive: &str, dest: &str, pw: Option<&str>) -> ExtractOptions {
+pub(super) fn opts(archive: &str, dest: &str, pw: Option<&str>) -> ExtractOptions {
     ExtractOptions {
         archive: archive.to_string(),
         dest: dest.to_string(),
@@ -90,11 +90,11 @@ fn opts(archive: &str, dest: &str, pw: Option<&str>) -> ExtractOptions {
     }
 }
 
-fn no_cancel() -> Arc<AtomicBool> {
+pub(super) fn no_cancel() -> Arc<AtomicBool> {
     Arc::new(AtomicBool::new(false))
 }
 
-fn status(r: &ExtractResult) -> &'static str {
+pub(super) fn status(r: &ExtractResult) -> &'static str {
     match r {
         ExtractResult::Done { status, .. } => status,
         ExtractResult::Failed(e) => panic!("해제 실패: {} {}", e.code, e.message),
@@ -109,7 +109,7 @@ fn cstatus(r: &CreateResult) -> &'static str {
 }
 
 /// 목록 (경로, 크기, 폴더), 구분자 /
-fn shape(v: &[ArchiveEntry]) -> Vec<(String, u64, bool)> {
+pub(super) fn shape(v: &[ArchiveEntry]) -> Vec<(String, u64, bool)> {
     let mut s: Vec<_> = v.iter().map(|e| (e.path.replace('\\', "/"), e.size, e.is_dir)).collect();
     s.sort();
     s

@@ -10,7 +10,7 @@ use crate::error::ZipManiaError;
 use crate::names::NameEnc;
 
 /// 병렬 해제 중 블록 메모리 어림 상한
-const PAR_MEMORY: u64 = 512 << 20;
+pub(super) const PAR_MEMORY: u64 = 512 << 20;
 
 /// 원본 입력
 pub(super) trait Rs: Read + Seek + Send {}
@@ -65,12 +65,9 @@ pub(super) fn open_err(e: KError, password: Option<&str>) -> ZipManiaError {
     }
 }
 
-/// 직접 여는 형식
+/// 직접 여는 형식, rar 는 Kind 밖 (fmts::is_rar)
 fn ours(k: Kind) -> bool {
-    matches!(
-        k,
-        Kind::Xz | Kind::SevenZ | Kind::Gzip | Kind::Bzip2 | Kind::Zstd | Kind::Compress | Kind::LzmaAlone | Kind::Tar
-    )
+    !matches!(k, Kind::Zip | Kind::DiskImage)
 }
 
 /// 판정 지점, 확장자 형식 → 내용 서명 형식 차례, 둘 다 실패 = 위임
@@ -89,6 +86,14 @@ pub(super) fn open(archive: &str, password: Option<&str>) -> Result<Opened, ZipM
         }
     }
     let mut why = String::from("형식");
+    if super::fmts::is_rar(&crate::formats::ext_of(&base), &head) {
+        match super::fmts::open_rar(archive, password) {
+            Ok(a) => return Ok(Opened::Mine(a)),
+            Err(KError::Io(e)) => return Err(io(e)),
+            Err(e @ (KError::NeedPassword | KError::WrongPassword)) => return Err(open_err(e, password)),
+            Err(e) => why = e.to_string(),
+        }
+    }
     for k in cand.into_iter().filter(|&k| ours(k)) {
         src.seek(SeekFrom::Start(0)).map_err(io)?;
         match open_kind(k, &mut src, archive, &base, password) {
@@ -107,17 +112,18 @@ fn open_kind(k: Kind, src: &mut Src, archive: &str, base: &str, password: Option
     Ok(match k {
         Kind::SevenZ => Box::new(Sz::open(src, password)?),
         Kind::Tar => Box::new(Tar::open(src, archive)?),
-        _ => Box::new(Single::open(k, src, base, packed)?),
+        Kind::Xz | Kind::Gzip | Kind::Bzip2 | Kind::Zstd | Kind::Compress | Kind::LzmaAlone => Box::new(Single::open(k, src, base, packed)?),
+        _ => super::fmts::open_one(k, src, archive)?,
     })
 }
 
 /// FILETIME 변환
-fn unix_ft(sec: i64) -> Option<u64> {
+pub(super) fn unix_ft(sec: i64) -> Option<u64> {
     (sec > 0).then(|| (sec as u64 + 11_644_473_600) * 10_000_000)
 }
 
 /// 이름 정리, 구분자 /, 폴더 끝 / 제거
-fn clean(name: &str) -> String {
+pub(super) fn clean(name: &str) -> String {
     name.replace('\\', "/").trim_end_matches('/').to_string()
 }
 
