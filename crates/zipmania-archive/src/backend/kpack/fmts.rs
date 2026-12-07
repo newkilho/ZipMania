@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::io::{BufReader, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use kpack_format::{Error as KError, Kind, Limits, ParOptions, SzSink};
 use kpack_rar::{Rar, RarSink};
@@ -483,12 +483,20 @@ impl RarSink for Bridge<'_> {
     }
 }
 
-/// rar 열기, 볼륨 = Rar 가 같은 폴더에서 찾음, 분할(.001) 원본은 Err
+/// rar 열기, 볼륨 = Rar 가 같은 폴더에서 찾음, 분할(.001) = 조각 이어 한 파일로
 pub(super) fn open_rar(archive: &str, password: Option<&str>) -> Result<Box<dyn Arch>, KError> {
-    if crate::volumes::split_base(Path::new(archive)).is_some() {
-        return Err(KError::Unsupported("split rar"));
-    }
-    let rar = Rar::open(Path::new(archive), password, Limits::default())?;
+    let rar = match crate::volumes::split_base(Path::new(archive)) {
+        Some(base) => {
+            let parts: Vec<PathBuf> = (1..)
+                .map(|i| crate::volumes::volume_name(&base, i))
+                .enumerate()
+                .take_while(|(k, q)| *k == 0 || q.is_file())
+                .map(|(_, q)| q)
+                .collect();
+            Rar::open_split(&parts, password, Limits::default())?
+        }
+        None => Rar::open(Path::new(archive), password, Limits::default())?,
+    };
     let legacy = rar.entries().iter().filter_map(|e| e.raw_name.as_deref()).collect();
     let enc = legacy_enc(legacy, archive);
     let ents = rar

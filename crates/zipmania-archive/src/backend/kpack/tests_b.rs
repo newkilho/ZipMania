@@ -105,6 +105,37 @@ fn rar_암호와_볼륨() {
     }
 }
 
+#[test]
+fn rar_001_조각도_한_파일처럼_읽는다() {
+    let t = Tmp::new("b_rar001");
+    let d = rar_dir();
+    let k = Kpack::new();
+    for (f, pw) in [("rar5-solid.rar", None), ("rar3-subdirs.rar", None), ("rar5-psw.rar", Some("password"))] {
+        let bytes = std::fs::read(d.join(f)).unwrap();
+        let cut = [bytes.len() / 3, bytes.len() * 2 / 3];
+        for (i, b) in [&bytes[..cut[0]], &bytes[cut[0]..cut[1]], &bytes[cut[1]..]].iter().enumerate() {
+            std::fs::write(t.0.join(format!("{f}.{:03}", i + 1)), b).unwrap();
+        }
+        let whole = d.join(f).to_string_lossy().into_owned();
+        let x = t.s(&format!("{f}.001"));
+        assert!(matches!(open(&x, pw), Ok(Opened::Mine(_))), "{f}: 위임됨");
+        assert_eq!(shape(&k.list(&x, pw).unwrap()), shape(&k.list(&whole, pw).unwrap()), "{f}");
+        let (da, db) = (t.s(&format!("a_{f}")), t.s(&format!("b_{f}")));
+        assert_eq!(status(&k.extract(&opts(&x, &da, pw), &mut |_| {}, no_cancel())), "ok", "{f}");
+        assert_eq!(status(&k.extract(&opts(&whole, &db, pw), &mut |_| {}, no_cancel())), "ok", "{f}");
+        assert_eq!(tree(Path::new(&da)), tree(Path::new(&db)), "{f}");
+        let rep = k.test_report(&x, pw, &mut |_| {}, no_cancel()).unwrap();
+        assert!(!rep.is_empty() && rep.iter().all(|r| r.ok), "{f} 검사");
+    }
+    let x = t.s("rar5-psw.rar.001");
+    let code = |r: ExtractResult| match r {
+        ExtractResult::Failed(e) => e.code,
+        ExtractResult::Done { status, .. } => status.to_string(),
+    };
+    assert_eq!(code(k.extract(&opts(&x, &t.s("np"), None), &mut |_| {}, no_cancel())), "password_required");
+    assert_eq!(code(k.extract(&opts(&x, &t.s("wp"), Some("틀림")), &mut |_| {}, no_cancel())), "wrong_password");
+}
+
 /// 한글, 하위 폴더, 빈 파일, 압축되는 큰 파일
 fn files() -> Vec<(String, Vec<u8>)> {
     vec![
