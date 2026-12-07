@@ -1,4 +1,4 @@
-//! 그 밖 형식 어댑터 — rar, cab, wim, msi(cfb), chm, cpio, ar/deb, rpm, xar/pkg, lzh, arj, nsis (D3.34), 디스크 이미지 iso/udf/img/dmg/squashfs (D3.35)
+//! 그 밖 형식 어댑터 — zip (분할 .z01, .zip.001, 손상 복구), rar, cab, wim, msi(cfb), chm, cpio, ar/deb, rpm, xar/pkg, lzh, arj, nsis (D3.34), 디스크 이미지 iso/udf/img/dmg/squashfs (D3.35)
 //! 원본 하나 → SzSink 형식은 Gen 하나, rar 는 볼륨 경로를 스스로 찾는 Rar
 
 use std::cell::RefCell;
@@ -366,6 +366,90 @@ pub(super) fn open_by_ext(ext: &str, src: &mut Src, archive: &str) -> Option<Res
             }
         }
     })())
+}
+
+// ─────────────────────────── zip ───────────────────────────
+
+struct ZipArch {
+    zip: kpack_format::Zip,
+    ents: Vec<Ent>,
+    enc: Option<NameEnc>,
+}
+
+/// 분할 zip 조각들(x.z01 … x.zip), 하나뿐 = None
+fn zip_parts(archive: &str) -> Option<Vec<std::path::PathBuf>> {
+    Some(kpack_format::spanned_parts(Path::new(archive))).filter(|v| v.len() > 1)
+}
+
+/// zip 원본, 분할 = 조각 이어 읽기, 그 밖 = open_src
+fn zip_src(archive: &str) -> std::io::Result<Src> {
+    match zip_parts(archive) {
+        Some(parts) => {
+            let files = parts.iter().map(std::fs::File::open).collect::<std::io::Result<Vec<_>>>()?;
+            Ok(Box::new(kpack_format::Spanned::new(files)?))
+        }
+        None => open_src(archive),
+    }
+}
+
+/// zip 열기, 옛 이름 = 판별 또는 사용자 선택, 판별 실패 = 기본값 (D3.25)
+pub(super) fn open_zip(src: &mut Src, archive: &str) -> Result<Box<dyn Arch>, KError> {
+    let zip = match zip_parts(archive) {
+        Some(parts) => {
+            let files = parts.iter().map(std::fs::File::open).collect::<std::io::Result<Vec<_>>>()?;
+            let mut sp = kpack_format::Spanned::new(files)?;
+            let starts = sp.starts().to_vec();
+            kpack_format::Zip::open_spanned(&mut BufReader::with_capacity(1 << 16, &mut sp), &starts)?
+        }
+        None => kpack_format::Zip::open(&mut BufReader::with_capacity(1 << 16, &mut *src))?,
+    };
+    let legacy: Vec<&[u8]> = zip.entries().iter().filter(|e| e.utf8_name.is_none() && !e.raw_name.is_ascii()).map(|e| e.raw_name.as_slice()).collect();
+    let enc = (!legacy.is_empty()).then(|| legacy_enc(legacy, archive).unwrap_or_else(crate::names::fallback));
+    let known = !zip.recovered();
+    let ents = zip
+        .entries()
+        .iter()
+        .map(|e| {
+            let name = match (&e.utf8_name, enc) {
+                (Some(u), _) => u.clone(),
+                (None, Some(x)) => x.decode(&e.raw_name),
+                (None, None) => e.name_lossy(),
+            };
+            Ent {
+                path: clean(&name),
+                is_dir: e.is_dir,
+                size: e.size,
+                size_known: known && !e.is_dir,
+                packed: e.packed,
+                mtime: e.mtime.or_else(|| dos_ft(e.dos_time)),
+                crc: e.crc,
+            }
+        })
+        .collect();
+    Ok(Box::new(ZipArch { zip, ents, enc }))
+}
+
+impl Arch for ZipArch {
+    fn entries(&self) -> &[Ent] {
+        &self.ents
+    }
+
+    fn name_encoding(&self) -> Option<NameEnc> {
+        self.enc
+    }
+
+    fn extract(&self, archive: &str, password: Option<&str>, sink: &mut dyn SzSink) -> Result<(), KError> {
+        let encs: Vec<NameEnc> = self.enc.into_iter().collect();
+        let cands = password.map(|p| crate::names::password_candidates(p, &encs)).unwrap_or_default();
+        let pws: Vec<&[u8]> = cands.iter().map(|v| v.as_slice()).collect();
+        let opt = kpack_format::ZipOptions {
+            passwords: &pws,
+            limits: Limits::default(),
+            par: ParOptions { max_memory: PAR_MEMORY, ..ParOptions::default() },
+        };
+        let mut r = BufReader::with_capacity(1 << 16, zip_src(archive)?);
+        self.zip.extract(&mut r, &opt, sink)
+    }
 }
 
 // ─────────────────────────── rar ───────────────────────────

@@ -129,10 +129,11 @@ fn 확장자_없는_파일은_내용으로_판정한다() {
         let dest = t.s(&format!("o_{f}"));
         assert_eq!(status(&r.for_archive(&arc).extract(&opts(&arc, &dest, None), &mut |_| {}, no_cancel())), "ok", "{f}");
     }
-    // 7z, rar 은 우리 몫, zip 은 아직 7z.dll 로 위임 (14d)
-    assert!(matches!(open(&t.s("seven"), None), Ok(Opened::Mine(_))));
-    assert!(matches!(open(&t.s("rarred"), None), Ok(Opened::Mine(_))));
-    assert!(matches!(open(&t.s("zipped"), None), Ok(Opened::Delegate(_))));
+    // 셋 다 우리 몫 (D3.36)
+    for f in ["seven", "rarred", "zipped"] {
+        assert!(matches!(open(&t.s(f), None), Ok(Opened::Mine(_))), "{f}");
+    }
+    cross(&t, &t.s("zipped"), None);
     assert_eq!(std::fs::read(t.0.join("o_seven/src/sub/b.bin")).unwrap(), text(300_000, 4));
     // 모르는 내용 = 실패 (작업 거부)
     std::fs::write(t.0.join("junk"), b"not an archive at all").unwrap();

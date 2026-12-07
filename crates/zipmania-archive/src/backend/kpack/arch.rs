@@ -65,11 +65,6 @@ pub(super) fn open_err(e: KError, password: Option<&str>) -> ZipManiaError {
     }
 }
 
-/// 직접 여는 형식, rar/dmg/squashfs 는 Kind 밖 (fmts::is_rar, open_by_ext)
-fn ours(k: Kind) -> bool {
-    k != Kind::Zip
-}
-
 /// 판정 지점, 확장자 형식 → 내용 서명 형식 차례, 둘 다 실패 = 위임
 pub(super) fn open(archive: &str, password: Option<&str>) -> Result<Opened, ZipManiaError> {
     let io = |e: std::io::Error| ZipManiaError::new("io_error", format!("아카이브를 열지 못했습니다: {e}"));
@@ -110,7 +105,7 @@ pub(super) fn open(archive: &str, password: Option<&str>) -> Result<Opened, ZipM
             return x;
         }
     }
-    for k in cand.into_iter().filter(|&k| ours(k)) {
+    for k in cand {
         src.seek(SeekFrom::Start(0)).map_err(io)?;
         if let Some(x) = decide(open_kind(k, &mut src, archive, &base, password), &mut why) {
             return x;
@@ -125,6 +120,7 @@ fn open_kind(k: Kind, src: &mut Src, archive: &str, base: &str, password: Option
     Ok(match k {
         Kind::SevenZ => Box::new(Sz::open(src, password)?),
         Kind::Tar => Box::new(Tar::open(src, archive)?),
+        Kind::Zip => super::fmts::open_zip(src, archive)?,
         Kind::Xz | Kind::Gzip | Kind::Bzip2 | Kind::Zstd | Kind::Compress | Kind::LzmaAlone => Box::new(Single::open(k, src, base, packed)?),
         _ => super::fmts::open_one(k, src, archive)?,
     })

@@ -1,6 +1,6 @@
 //! 자체 엔진 KPack 백엔드, Windows/macOS, KPACK_EXTS 전담 (D3.32)
 //! 형식 어댑터(arch) + 해제 수신자 하나(sink) + 7z/tar 만들기, 편집(write)
-//! 미담당분(아직 옮기지 않은 형식, 구조 손상) → 자기 필드의 폴백(7z.dll)으로 위임, 판정은 arch::open 한 곳뿐
+//! 미담당분(구조 손상, 못 여는 형식) → 자기 필드의 폴백(7z.dll)으로 위임, 판정은 arch::open 한 곳뿐
 
 mod arch;
 mod fmts;
@@ -15,6 +15,8 @@ mod tests_sz;
 mod tests_b;
 #[cfg(test)]
 mod tests_c;
+#[cfg(test)]
+mod tests_d;
 
 use std::io::Write;
 use std::path::Path;

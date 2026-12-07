@@ -337,7 +337,7 @@ pub fn name_encoding(archive: &str) -> Option<crate::names::NameEnc> {
         unegg::name_encoding(archive)
     } else {
         #[cfg(any(windows, target_os = "macos"))]
-        if crate::formats::KPACK_EXTS.contains(&ext.as_str()) {
+        if crate::formats::KPACK_EXTS.contains(&ext.as_str()) || !crate::formats::READ_EXTS.contains(&ext.as_str()) {
             return kpack::name_encoding(archive);
         }
         None
@@ -468,10 +468,10 @@ fn default_backends(cfg: &BackendConfig) -> Vec<Box<dyn ArchiveBackend>> {
     let mut v: Vec<Box<dyn ArchiveBackend>> = Vec::new();
 
     // ZIP 계열 순수 Rust 백엔드, 7z 보다 앞 필수 — 뒤에 두면 7z 가 확장자를 가로챔
-    // 분할, 손상 zip 은 라우터가 아니라 이 백엔드 안에서 7z 로 위임
+    // 분할, 손상, 못 읽는 방식 zip 은 라우터가 아니라 이 백엔드 안에서 KPack zip 으로 위임 (D3.36)
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Box::new(unzip::Unzip::with_fallback(Box::new(
-        sevenzip::SevenZip::new(cfg.sevenzip_dll.clone()),
+        kpack::Kpack::with_fallback(Box::new(sevenzip::SevenZip::new(cfg.sevenzip_dll.clone()))),
     ))));
     #[cfg(not(any(windows, target_os = "macos")))]
     v.push(Box::new(unzip::Unzip::new()));

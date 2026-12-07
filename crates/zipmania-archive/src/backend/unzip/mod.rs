@@ -1,8 +1,8 @@
-//! ZIP 백엔드, 순수 Rust, 플랫폼 무관, zip 계열 전담, 나머지 40여 포맷은 7z.dll
+//! ZIP 백엔드, 순수 Rust, 플랫폼 무관, zip 계열 전담
 //! 근거, 측정값 (D3.13)
 //!
 //! 포맷 1개 = 주인 1개, 분할 금지
-//! 미담당분(분할 볼륨 .z01, 손상 복구, 미지원 압축 방식) → Unzip 자기 필드의 폴백으로 위임
+//! 미담당분(분할 볼륨 .z01, 손상 복구, 미지원 압축 방식) → Unzip 자기 필드의 폴백(KPack zip)으로 위임 (D3.36)
 //! 판정은 open 한 곳에서만, super::Router 에 폴백 추가 금지
 //!
 //! 이름 읽기 = entry_name 전용, 크레이트 name() 은 UTF-8 표시 없는 이름을 CP437 로만 읽음 (D3.25)
@@ -70,7 +70,7 @@ impl Unzip {
         Unzip { fallback: None }
     }
 
-    /// 폴백 백엔드 주입 생성(Windows = 7z.dll 백엔드)
+    /// 폴백 백엔드 주입 생성(Windows/macOS = Kpack 백엔드)
     pub fn with_fallback(fallback: Box<dyn ArchiveBackend>) -> Self {
         Unzip {
             fallback: Some(fallback),
@@ -133,10 +133,16 @@ fn is_legacy_name<R: Read>(f: &ZipFile<'_, R>) -> bool {
     f.name().as_bytes() != raw && f.name() == crate::names::NameEnc::Cp437.decode(raw)
 }
 
-/// 아카이브 이름 인코딩 조회, 화면의 인코딩 선택용, 옛 이름 없음 = None
+/// 아카이브 이름 인코딩 조회, 화면의 인코딩 선택용, 옛 이름 없음 = None, 못 여는 zip = KPack 판정
 pub fn name_encoding(archive: &str) -> Option<crate::names::NameEnc> {
     let file = File::open(archive).ok()?;
-    let mut ar = zip::ZipArchive::new(BufReader::new(file)).ok()?;
+    let mut ar = match zip::ZipArchive::new(BufReader::new(file)) {
+        Ok(a) => a,
+        #[cfg(any(windows, target_os = "macos"))]
+        Err(_) => return crate::backend::kpack::name_encoding(archive),
+        #[cfg(not(any(windows, target_os = "macos")))]
+        Err(_) => return None,
+    };
     let mut legacy: Vec<Vec<u8>> = Vec::new();
     for i in 0..ar.len() {
         let f = ar.by_index_raw(i).ok()?;

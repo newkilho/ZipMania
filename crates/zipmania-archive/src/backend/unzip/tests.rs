@@ -522,7 +522,7 @@ mod cross {
         assert_eq!(pn, sn);
     }
 
-    /// 손상 zip → 7z 폴백, 중앙 디렉터리 절단 시 우리는 열기 실패, 7z 는 로컬 헤더로 복구
+    /// 손상 zip → KPack zip 폴백, 중앙 디렉터리 절단 시 우리는 열기 실패, KPack 은 로컬 헤더로 복구 (D3.36)
     #[test]
     fn 손상된_zip_은_폴백으로_넘어간다() {
         let td = TempDir::new("fallback");
@@ -540,8 +540,8 @@ mod cross {
         let bare = Unzip::new().list(&out, None);
         assert!(bare.is_err(), "폴백 없이 손상 zip 을 열었다");
 
-        // 폴백 물린 백엔드 = 7z 가 읽어 줌
-        let with_fb = Unzip::with_fallback(Box::new(sz()));
+        // 폴백 물린 백엔드 = KPack 이 읽어 줌
+        let with_fb = Unzip::with_fallback(Box::new(crate::backend::kpack::Kpack::new()));
         let listed = with_fb.list(&out, None);
         assert!(listed.is_ok(), "폴백이 동작하지 않았다: {:?}", listed.err());
         assert!(!listed.unwrap().is_empty());
@@ -563,7 +563,7 @@ mod cross {
         assert!(v.contains("7-Zip"), "상태줄에 엉뚱한 엔진이 뜬다: {v}");
     }
 
-    /// 뷰어와 드래그도 폴백 경로, 손상 zip 의 항목 추출은 7z 몫
+    /// 뷰어와 드래그도 폴백 경로, 손상 zip 의 항목 추출은 KPack 몫
     #[test]
     fn 항목_추출도_폴백을_탄다() {
         let td = TempDir::new("entry_fb");
@@ -576,8 +576,8 @@ mod cross {
         bytes.truncate(cut);
         fs::write(&out, &bytes).unwrap();
 
-        let with = Unzip::with_fallback(Box::new(sz()));
-        // 잘린 뒤쪽이 아니라 앞쪽 항목 → 7z 는 로컬 헤더로 복구 가능
+        let with = Unzip::with_fallback(Box::new(crate::backend::kpack::Kpack::new()));
+        // 잘린 뒤쪽이 아니라 앞쪽 항목 → 로컬 헤더로 복구 가능
         let r = with.read_entry_to_memory(&out, "src/문서.txt", None);
         assert!(r.is_ok(), "폴백이 뷰어 경로에서 동작하지 않았다: {:?}", r.err());
         assert_eq!(r.unwrap(), "안녕하세요 ZipMania".as_bytes());
