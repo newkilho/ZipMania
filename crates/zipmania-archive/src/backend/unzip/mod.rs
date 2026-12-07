@@ -323,7 +323,7 @@ impl ArchiveBackend for Unzip {
         crate::formats::UNZIP_EXTS
     }
 
-    /// 확장자 미상 파일 미담당, 내용 탐지는 7z.dll 이 우수
+    /// 확장자 미상 파일 미담당, 내용 탐지는 Kpack (D3.35)
     fn accepts_unknown(&self) -> bool {
         false
     }

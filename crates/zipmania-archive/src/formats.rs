@@ -111,7 +111,7 @@ pub const READ_EXTS: &[&str] = &[
 
 /// 7z.dll 담당 = READ_EXTS - 다른 백엔드 소관
 /// 겹치면 먼저 등록된 쪽이 가로챔, 검사 = 백엔드_분담이_정본을_덮는다
-pub const SEVENZIP_EXTS: &[&str] = &["iso", "img", "udf", "dmg", "squashfs"];
+pub const SEVENZIP_EXTS: &[&str] = &[];
 
 /// unzip 담당 = ZIP 계열 전부(읽기, 쓰기 동일 목록), 001 추가 금지 — 7z 분할 조각
 pub const UNZIP_EXTS: &[&str] = &["zip", "zipx", "jar", "cbz"];
@@ -123,6 +123,7 @@ pub const KPACK_EXTS: &[&str] = &[
     "taz", "lzma", //
     "rar", "r00", "cbr", "arj", "lzh", "lha", "cab", "wim", "swm", "esd", //
     "msi", "msp", "msm", "cpio", "rpm", "deb", "xar", "pkg", "chm", "nsis", //
+    "iso", "img", "udf", "dmg", "squashfs", //
     "001",
 ];
 

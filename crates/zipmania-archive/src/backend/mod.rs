@@ -726,9 +726,9 @@ mod platform_tests {
     fn 주_엔진_플랫폼은_7z_백엔드를_등록한다() {
         let ids = default_router().backend_ids();
         assert!(ids.contains(&"sevenzip"), "등록된 백엔드: {ids:?}");
-        assert_eq!(default_router().for_archive("a.iso").id(), "sevenzip");
-        // 확장자 미상이어도 7z 가 내용으로 판별
-        assert_eq!(default_router().for_archive("확장자없음").id(), "sevenzip");
+        // 이미지, 확장자 미상도 KPack (D3.35), 7z.dll 은 KPack 의 폴백
+        assert_eq!(default_router().for_archive("a.iso").id(), "kpack");
+        assert_eq!(default_router().for_archive("확장자없음").id(), "kpack");
     }
 
     #[test]
@@ -766,11 +766,11 @@ mod unegg_routing_tests {
 
     #[test]
     #[cfg(any(windows, target_os = "macos"))]
-    fn 나머지_확장자는_7z_백엔드가_맡는다() {
+    fn 나머지_확장자는_kpack_백엔드가_맡는다() {
         let r = Router::new(PathBuf::from("7z.dll"));
         assert_eq!(r.for_archive("a.7z").id(), "kpack");
         assert_eq!(r.for_archive("a.rar").id(), "kpack");
-        assert_eq!(r.for_archive("a.iso").id(), "sevenzip");
+        assert_eq!(r.for_archive("a.iso").id(), "kpack");
     }
 
     /// zip 계열 = unzip 전담, 7z 보다 뒤에 등록되면 영영 호출 안 됨 → 등록 순서 역전 검사

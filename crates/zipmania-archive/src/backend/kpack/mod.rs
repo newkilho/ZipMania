@@ -13,6 +13,8 @@ mod tests;
 mod tests_sz;
 #[cfg(test)]
 mod tests_b;
+#[cfg(test)]
+mod tests_c;
 
 use std::io::Write;
 use std::path::Path;
@@ -155,6 +157,11 @@ impl ArchiveBackend for Kpack {
 
     fn write_exts(&self) -> &'static [&'static str] {
         &["7z", "tar"]
+    }
+
+    /// 확장자 미상 = 머리 서명으로 판정, 모르면 폴백(7z.dll) (D3.35)
+    fn accepts_unknown(&self) -> bool {
+        true
     }
 
     fn list(&self, archive: &str, password: Option<&str>) -> Result<Vec<ArchiveEntry>, ZipManiaError> {

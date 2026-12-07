@@ -65,9 +65,9 @@ pub(super) fn open_err(e: KError, password: Option<&str>) -> ZipManiaError {
     }
 }
 
-/// 직접 여는 형식, rar 는 Kind 밖 (fmts::is_rar)
+/// 직접 여는 형식, rar/dmg/squashfs 는 Kind 밖 (fmts::is_rar, open_by_ext)
 fn ours(k: Kind) -> bool {
-    !matches!(k, Kind::Zip | Kind::DiskImage)
+    k != Kind::Zip
 }
 
 /// 판정 지점, 확장자 형식 → 내용 서명 형식 차례, 둘 다 실패 = 위임
@@ -86,21 +86,34 @@ pub(super) fn open(archive: &str, password: Option<&str>) -> Result<Opened, ZipM
         }
     }
     let mut why = String::from("형식");
-    if super::fmts::is_rar(&crate::formats::ext_of(&base), &head) {
-        match super::fmts::open_rar(archive, password) {
-            Ok(a) => return Ok(Opened::Mine(a)),
-            Err(KError::Io(e)) => return Err(io(e)),
-            Err(e @ (KError::NeedPassword | KError::WrongPassword)) => return Err(open_err(e, password)),
-            Err(e) => why = e.to_string(),
+    // 끝 = Some(결과), 다음 후보 = None
+    let decide = |r: Result<Box<dyn Arch>, KError>, why: &mut String| -> Option<Result<Opened, ZipManiaError>> {
+        match r {
+            Ok(a) => Some(Ok(Opened::Mine(a))),
+            Err(KError::Io(e)) => Some(Err(io(e))),
+            Err(e @ (KError::NeedPassword | KError::WrongPassword)) => Some(Err(open_err(e, password))),
+            Err(e) => {
+                *why = e.to_string();
+                None
+            }
+        }
+    };
+    let ext = crate::formats::ext_of(&base);
+    if super::fmts::is_rar(&ext, &head) {
+        if let Some(x) = decide(super::fmts::open_rar(archive, password), &mut why) {
+            return x;
+        }
+    }
+    src.seek(SeekFrom::Start(0)).map_err(io)?;
+    if let Some(r) = super::fmts::open_by_ext(&ext, &mut src, archive) {
+        if let Some(x) = decide(r, &mut why) {
+            return x;
         }
     }
     for k in cand.into_iter().filter(|&k| ours(k)) {
         src.seek(SeekFrom::Start(0)).map_err(io)?;
-        match open_kind(k, &mut src, archive, &base, password) {
-            Ok(a) => return Ok(Opened::Mine(a)),
-            Err(KError::Io(e)) => return Err(io(e)),
-            Err(e @ (KError::NeedPassword | KError::WrongPassword)) => return Err(open_err(e, password)),
-            Err(e) => why = e.to_string(),
+        if let Some(x) = decide(open_kind(k, &mut src, archive, &base, password), &mut why) {
+            return x;
         }
     }
     Ok(Opened::Delegate(why))

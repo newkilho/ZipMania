@@ -1,8 +1,8 @@
-//! 그 밖 형식 어댑터 — rar, cab, wim, msi(cfb), chm, cpio, ar/deb, rpm, xar/pkg, lzh, arj, nsis (D3.33)
+//! 그 밖 형식 어댑터 — rar, cab, wim, msi(cfb), chm, cpio, ar/deb, rpm, xar/pkg, lzh, arj, nsis (D3.34), 디스크 이미지 iso/udf/img/dmg/squashfs (D3.35)
 //! 원본 하나 → SzSink 형식은 Gen 하나, rar 는 볼륨 경로를 스스로 찾는 Rar
 
 use std::cell::RefCell;
-use std::io::{BufReader, Seek};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use kpack_format::{Error as KError, Kind, Limits, ParOptions, SzSink};
@@ -55,6 +55,7 @@ macro_rules! fx {
 }
 
 fx!(kpack_format::Cfb, kpack_format::Chm, kpack_format::Cpio, kpack_format::Ar, kpack_format::Rpm, kpack_format::Xar, kpack_format::Lzh, kpack_format::Arj, kpack_format::Nsis);
+fx!(kpack_format::Udf, kpack_format::Iso, kpack_format::Fat, kpack_format::Partitions, kpack_format::Ntfs, kpack_format::Dmg, kpack_format::Squashfs);
 
 impl Fx for kpack_format::Cab {
     fn run(&self, r: &mut BufReader<Src>, sink: &mut dyn SzSink) -> Result<(), KError> {
@@ -215,20 +216,7 @@ pub(super) fn open_one(k: Kind, src: &mut Src, archive: &str) -> Result<Box<dyn 
             gen(a, ents, enc)
         }
         Kind::Nsis => {
-            let seen = RefCell::new(Vec::<Vec<u8>>::new());
-            let first = |b: &[u8]| {
-                if !b.is_ascii() {
-                    seen.borrow_mut().push(b.to_vec());
-                }
-                crate::names::fallback().decode(b)
-            };
-            let mut n = kpack_format::Nsis::open_with(&mut r, &first)?;
-            let seen = seen.into_inner();
-            let enc = legacy_enc(seen.iter().map(Vec::as_slice).collect(), archive);
-            if let Some(x) = enc.filter(|&x| x != crate::names::fallback()) {
-                r.seek(std::io::SeekFrom::Start(0))?;
-                n = kpack_format::Nsis::open_with(&mut r, &|b: &[u8]| x.decode(b))?;
-            }
+            let (n, enc) = legacy_open(&mut r, archive, |r, oem| kpack_format::Nsis::open_with(r, oem))?;
             let ents = n
                 .entries()
                 .iter()
@@ -243,8 +231,141 @@ pub(super) fn open_one(k: Kind, src: &mut Src, archive: &str) -> Result<Box<dyn 
                 .collect();
             gen(n, ents, enc)
         }
+        Kind::DiskImage => {
+            drop(r);
+            return open_image(src, archive);
+        }
         _ => return Err(KError::Unsupported("kind")),
     })
+}
+
+/// 이름 바이트 → 글자 함수를 받는 open_with 형식, 기본값으로 한 번 열어 비ASCII 이름을 모으고 판별이 다르면 다시 엶 (D3.25)
+fn legacy_open<T, R: Read + Seek>(r: &mut R, archive: &str, open: impl Fn(&mut R, &dyn Fn(&[u8]) -> String) -> Result<T, KError>) -> Result<(T, Option<NameEnc>), KError> {
+    let fb = crate::names::fallback();
+    let seen = RefCell::new(Vec::<Vec<u8>>::new());
+    let first = |b: &[u8]| {
+        if !b.is_ascii() {
+            seen.borrow_mut().push(b.to_vec());
+        }
+        fb.decode(b)
+    };
+    let t = open(r, &first)?;
+    let seen = seen.take();
+    let enc = legacy_enc(seen.iter().map(Vec::as_slice).collect(), archive);
+    match enc {
+        Some(x) if x != fb => {
+            r.seek(SeekFrom::Start(0))?;
+            Ok((open(r, &|b: &[u8]| x.decode(b))?, enc))
+        }
+        _ => Ok((t, enc)),
+    }
+}
+
+// ─────────────────────────── 디스크 이미지 ───────────────────────────
+
+/// 시도 결과 → 끝(Some) 또는 다음 시도(None, 마지막 오류 기록)
+fn attempt(r: Result<Box<dyn Arch>, KError>, last: &mut KError) -> Option<Result<Box<dyn Arch>, KError>> {
+    match r {
+        Ok(a) => Some(Ok(a)),
+        Err(KError::Io(e)) => Some(Err(KError::Io(e))),
+        Err(e) => {
+            *last = e;
+            None
+        }
+    }
+}
+
+/// iso, udf, img, 7-Zip 차례 UDF → ISO → FAT → NTFS → GPT → MBR (D3.35)
+fn open_image(src: &mut Src, archive: &str) -> Result<Box<dyn Arch>, KError> {
+    let mut r = BufReader::with_capacity(1 << 16, &mut *src);
+    let mut last = KError::Data("not a disk image");
+    type Try<'a> = fn(&mut BufReader<&'a mut Src>, &str) -> Result<Box<dyn Arch>, KError>;
+    let tries: [Try; 6] = [
+        |r, _| {
+            let u = kpack_format::Udf::open(r)?;
+            let ents = u.entries().iter().map(|e| Ent { is_dir: e.is_dir, mtime: e.mtime, ..file(clean(&e.name), e.size) }).collect();
+            Ok(gen(u, ents, None))
+        },
+        |r, archive| {
+            let (i, enc) = legacy_open(r, archive, |r, oem| kpack_format::Iso::open_with(r, oem))?;
+            let ents = i
+                .entries()
+                .iter()
+                .map(|e| Ent { is_dir: e.is_dir, size_known: e.symlink.is_none(), mtime: e.mtime, ..file(clean(&e.name), e.size) })
+                .collect();
+            Ok(gen(i, ents, enc))
+        },
+        |r, archive| {
+            let (f, enc) = legacy_open(r, archive, |r, oem| kpack_format::Fat::open_with(r, oem))?;
+            let ents = f.entries().iter().map(|e| Ent { is_dir: e.is_dir, mtime: dos_ft(e.dos_time), ..file(clean(&e.name), e.size) }).collect();
+            Ok(gen(f, ents, enc))
+        },
+        |r, _| {
+            let n = kpack_format::Ntfs::open(r)?;
+            let ents = n
+                .entries()
+                .iter()
+                .map(|e| Ent {
+                    is_dir: e.is_dir,
+                    size_known: !e.is_dir && e.reparse.is_none(),
+                    packed: e.pack_size.unwrap_or(0),
+                    mtime: e.mtime,
+                    ..file(clean(&e.name), e.size)
+                })
+                .collect();
+            Ok(gen(n, ents, None))
+        },
+        |r, _| parts(kpack_format::Partitions::open_gpt(r)?),
+        |r, _| parts(kpack_format::Partitions::open_mbr(r)?),
+    ];
+    for f in tries {
+        r.seek(SeekFrom::Start(0))?;
+        if let Some(x) = attempt(f(&mut r, archive), &mut last) {
+            return x;
+        }
+    }
+    Err(last)
+}
+
+fn parts(p: kpack_format::Partitions) -> Result<Box<dyn Arch>, KError> {
+    let ents = p.entries().iter().map(|e| file(clean(&e.name), e.size)).collect();
+    Ok(gen(p, ents, None))
+}
+
+/// Kind 밖 확장자 형식(dmg, squashfs), 해당 없음 = None
+pub(super) fn open_by_ext(ext: &str, src: &mut Src, archive: &str) -> Option<Result<Box<dyn Arch>, KError>> {
+    if !matches!(ext, "dmg" | "squashfs") {
+        return None;
+    }
+    let mut r = BufReader::with_capacity(1 << 16, &mut *src);
+    Some((|| -> Result<Box<dyn Arch>, KError> {
+        match ext {
+            "dmg" => {
+                let d = kpack_format::Dmg::open(&mut r)?;
+                let ents = d
+                    .entries()
+                    .iter()
+                    .map(|e| Ent { size_known: false, packed: e.pack_size, ..file(clean(&e.name), e.size) })
+                    .collect();
+                Ok(gen(d, ents, None))
+            }
+            _ => {
+                let (q, enc) = legacy_open(&mut r, archive, |r, oem| kpack_format::Squashfs::open_with(r, oem))?;
+                let ents = q
+                    .entries()
+                    .iter()
+                    .map(|e| Ent {
+                        is_dir: e.is_dir,
+                        size_known: e.symlink.is_none(),
+                        packed: e.pack_size.unwrap_or(0),
+                        mtime: e.mtime.and_then(|t| unix_ft(i64::from(t))),
+                        ..file(clean(&e.name), e.size)
+                    })
+                    .collect();
+                Ok(gen(q, ents, enc))
+            }
+        }
+    })())
 }
 
 // ─────────────────────────── rar ───────────────────────────

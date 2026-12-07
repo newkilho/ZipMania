@@ -20,6 +20,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arrayvec"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+
+[[package]]
 name = "bitflags"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -38,6 +44,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7eff00be299a18769011411c9def0d827e8f2d7bf0c3dbf53633147a8867fd1f"
 dependencies = [
  "no_std_io2",
+]
+
+[[package]]
+name = "blake2s_simd"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2380c0236432f7b22a70229df30f218f5293870c056beb76f5ca068e3273a366"
+dependencies = [
+ "arrayvec",
+ "constant_time_eq",
 ]
 
 [[package]]
@@ -471,8 +487,26 @@ dependencies = [
 name = "kpack-format"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "blake2s_simd",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.3.4",
+ "kpack-codec",
+ "md-5",
+ "sha1",
+ "sha2",
+]
+
+[[package]]
+name = "kpack-rar"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "blake2s_simd",
  "crc32fast",
  "kpack-codec",
+ "sha1",
  "sha2",
 ]
 
@@ -495,6 +529,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca93e534d1142d1d0dcca6d25fe302508a5dfb40b302802904577725ea0b695b"
 dependencies = [
  "sha2",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest",
 ]
 
 [[package]]
@@ -1416,9 +1460,11 @@ name = "zipmania-archive"
 version = "0.1.0"
 dependencies = [
  "chardetng",
+ "crc32fast",
  "encoding_rs",
  "flate2",
  "kpack-format",
+ "kpack-rar",
  "miniz_oxide",
  "serde",
  "thiserror",

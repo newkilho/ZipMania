@@ -34,9 +34,11 @@ fn tree(root: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
 }
 
 /// 우리 목록, 해제, 검사 = 7z.dll 과 같음, 반환 = 항목 수
-fn cross(t: &Tmp, arc: &str, pw: Option<&str>) -> usize {
+pub(super) fn cross(t: &Tmp, arc: &str, pw: Option<&str>) -> usize {
     let name = Path::new(arc).file_name().unwrap().to_string_lossy().into_owned();
-    assert!(matches!(open(arc, pw), Ok(Opened::Mine(_))), "{name}: 위임됨");
+    if let Ok(Opened::Delegate(why)) = open(arc, pw) {
+        panic!("{name}: 위임됨 ({why})");
+    }
     let ours = Kpack::new().list(arc, pw).unwrap();
     let theirs = sz().list(arc, pw).unwrap();
     assert_eq!(shape(&ours), shape(&theirs), "{name}");
@@ -330,8 +332,5 @@ fn 라우터가_14b_형식을_kpack_에_준다() {
     let r = crate::backend::Router::new(bin(crate::backend::sevenzip::ffi::LIB_FILE));
     for ext in ["rar", "r00", "cbr", "cab", "wim", "msi", "chm", "cpio", "rpm", "deb", "xar", "pkg", "lzh", "lha", "arj", "nsis"] {
         assert_eq!(r.for_archive(&format!("x.{ext}")).id(), "kpack", "{ext}");
-    }
-    for ext in ["iso", "img", "udf", "dmg", "squashfs"] {
-        assert_eq!(r.for_archive(&format!("x.{ext}")).id(), "sevenzip", "{ext}");
     }
 }
