@@ -552,7 +552,7 @@ mod tests {
 
         let hwnd = 0x7A11isize;
         let (id, _cancel) =
-            crate::ops::extract_for_drag(hwnd, archive.clone(), base.to_string_lossy().to_string(), selected).unwrap();
+            crate::ops::extract_for_drag(hwnd, archive.clone(), base.to_string_lossy().to_string(), selected, None).unwrap();
         let status = loop {
             let done = crate::jobs::take(hwnd).into_iter().find_map(|ev| match ev {
                 crate::jobs::JobEvent::Done(d) if d.job_id == id => Some(d.status),

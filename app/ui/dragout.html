@@ -20,6 +20,24 @@
   <button class="btn primary" hidden id="btn-job-close">{{common.close}}</button>
   <!--@endslot-->
 
+  <!-- Password: asked when the dropped items are encrypted, then the extract runs again -->
+  <div class="overlay" hidden id="ov-password">
+    <div class="pad dialog">
+      <h2>{{common.password}}</h2>
+      <p class="pw-file" id="pw-file"></p>
+      <p class="desc">{{extract.passwordAsk}}</p>
+      <div class="pw-panel">
+        <input type="password" id="pw-input" placeholder="{{extract.passwordPlaceholder}}">
+        <p class="warn-text" hidden id="pw-error"></p>
+      </div>
+      <div class="actions">
+        <div class="spacer"></div>
+        <button class="btn primary" id="pw-ok">{{common.confirm}}</button>
+        <button class="btn" id="pw-cancel">{{common.cancel}}</button>
+      </div>
+    </div>
+  </div>
+
 </div>
 </body>
 </html>

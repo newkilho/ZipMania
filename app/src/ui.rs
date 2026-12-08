@@ -229,7 +229,7 @@ mod tests {
                 &["menu", "menu-name", "menu-error", "form-error", "job", "btn-job-cancel", "btn-job-open", "btn-job-close", "ov-password", "pw-error", "ov-conflict"],
                 &["job", "ov-password", "ov-conflict"],
             ),
-            ("dragout", &DRAGOUT, &["job", "btn-job-cancel"], &["btn-job-close"], &["btn-job-close"]),
+            ("dragout", &DRAGOUT, &["job", "btn-job-cancel"], &["btn-job-close", "ov-password", "pw-error"], &["btn-job-close", "ov-password"]),
             (
                 "main",
                 &MAIN,

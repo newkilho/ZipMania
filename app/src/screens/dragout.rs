@@ -1,13 +1,15 @@
 //! 탐색기로 끌어 놓기 진행 창, 놓는 순간 캐시 폴더로 해제 + 진행/결과(jobview), 끝날 때까지 중첩 메시지 루프 (D3.15)
 //! 전부 풀림 = 창 닫고 드롭, 취소 = 닫고 드롭 취소, 경고/오류 = 결과를 보여 주고 사용자가 닫으면 드롭 취소
+//! 암호 필요/틀림 = 같은 창에서 암호 입력 → 다시 해제, 입력 취소 = 드롭 취소
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+use kilhoui::{key, Document};
 use klib_dom as dom;
 use crate::jobs::{self, JobEvent, WM_JOB};
 use crate::screens::jobview::{JobView, Phase};
@@ -29,6 +31,9 @@ struct State {
     cancel: Option<Arc<AtomicBool>>,
     ok: bool,
     closed: bool,
+    archive: String,
+    dest: PathBuf,
+    selected: Vec<String>,
 }
 
 type Shared = Rc<RefCell<State>>;
@@ -44,6 +49,9 @@ pub fn run(owner: HWND, archive: &str, dest: &Path, selected: Vec<String>) -> bo
         cancel: None,
         ok: false,
         closed: false,
+        archive: archive.to_string(),
+        dest: dest.to_path_buf(),
+        selected,
     }));
     let title = t("extract.windowTitle", &lang).to_string();
     let win = wnd::create(
@@ -63,23 +71,7 @@ pub fn run(owner: HWND, archive: &str, dest: &Path, selected: Vec<String>) -> bo
     let hwnd = win.hwnd;
     shared.borrow_mut().hwnd = hwnd;
     render(&win, &shared);
-
-    {
-        let mut st = shared.borrow_mut();
-        st.job.title = t("progress.extracting", &lang).to_string();
-        st.job.start(Instant::now());
-    }
-    let started = ops::extract_for_drag(hwnd.0 as isize, archive.to_string(), dest.to_string_lossy().to_string(), selected);
-    match started {
-        Ok((id, cancel)) => {
-            let mut st = shared.borrow_mut();
-            st.job_id = Some(id);
-            st.cancel = Some(cancel);
-            wnd::set_timer(hwnd, TIMER_TICK, 1000);
-        }
-        Err(e) => finish_with(&shared, "error", err_text(&e.code, &e.message, &lang)),
-    }
-    sync_buttons(&shared);
+    start(&shared, None);
     win.show();
     drop(win);
 
@@ -87,6 +79,28 @@ pub fn run(owner: HWND, archive: &str, dest: &Path, selected: Vec<String>) -> bo
     wnd::pump_until(move || sh.borrow().closed);
     let ok = shared.borrow().ok;
     ok
+}
+
+/// 해제 시작(password None = 세션 암호), 진행 표시 초기화
+fn start(shared: &Shared, password: Option<String>) {
+    let (hwnd, lang, archive, dest, selected) = {
+        let mut st = shared.borrow_mut();
+        let lang = st.lang.clone();
+        st.job.reset();
+        st.job.title = t("progress.extracting", &lang).to_string();
+        st.job.start(Instant::now());
+        (st.hwnd, lang, st.archive.clone(), st.dest.to_string_lossy().to_string(), st.selected.clone())
+    };
+    match ops::extract_for_drag(hwnd.0 as isize, archive, dest, selected, password) {
+        Ok((id, cancel)) => {
+            let mut st = shared.borrow_mut();
+            st.job_id = Some(id);
+            st.cancel = Some(cancel);
+            wnd::set_timer(hwnd, TIMER_TICK, 1000);
+        }
+        Err(e) => finish_with(shared, "error", err_text(&e.code, &e.message, &lang)),
+    }
+    sync_buttons(shared);
 }
 
 struct Handler {
@@ -152,6 +166,67 @@ fn render(win: &Window, shared: &Shared) {
             }
         });
     }
+    // 암호 창
+    if let Some(i) = doc.get_element_by_id("pw-input") {
+        let sh = shared.clone();
+        i.on("keydown", move |ev| {
+            if ev.key_code() == key::ENTER {
+                ev.stop_propagation();
+                submit_password(&doc, &sh);
+            } else if ev.key_code() == key::ESCAPE {
+                ev.stop_propagation();
+                close_now(&sh);
+            }
+        });
+    }
+    if let Some(b) = doc.get_element_by_id("pw-ok") {
+        let sh = shared.clone();
+        b.on("click", move |_| submit_password(&doc, &sh));
+    }
+    if let Some(b) = doc.get_element_by_id("pw-cancel") {
+        let sh = shared.clone();
+        b.on("click", move |_| close_now(&sh));
+    }
+}
+
+/// 암호 입력 창 표시(진행 표시 위), wrong = 틀린 암호 안내
+fn ask_password(shared: &Shared, wrong: bool) {
+    let (hwnd, lang, name) = {
+        let mut st = shared.borrow_mut();
+        st.job_id = None;
+        st.cancel = None;
+        wnd::kill_timer(st.hwnd, TIMER_TICK);
+        let name = Path::new(&st.archive).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        (st.hwnd, st.lang.clone(), name)
+    };
+    let Some(w) = wnd::get(hwnd) else { return };
+    let doc = w.view.document();
+    if let Some(f) = doc.get_element_by_id("pw-file") {
+        let _ = f.set_text_content(&name);
+    }
+    if let Some(e) = doc.get_element_by_id("pw-error") {
+        let _ = e.set_text_content(t("extract.wrongPassword", &lang));
+        dom::show_el(e, wrong);
+    }
+    dom::show(doc, "ov-password", true);
+    if let Some(i) = doc.get_element_by_id("pw-input") {
+        let _ = i.set_value("");
+        i.focus();
+    }
+}
+
+/// 입력한 암호로 다시 해제
+fn submit_password(doc: &Document<'_>, shared: &Shared) {
+    let pw = doc.get_element_by_id("pw-input").map(|i| i.value()).unwrap_or_default();
+    if pw.is_empty() {
+        return;
+    }
+    if let Some(i) = doc.get_element_by_id("pw-input") {
+        let _ = i.set_value("");
+        i.blur();
+    }
+    dom::show(*doc, "ov-password", false);
+    start(shared, Some(pw));
 }
 
 fn request_cancel(st: &State) {
@@ -201,10 +276,15 @@ fn dispatch(shared: &Shared, ev: JobEvent) {
             }
         }
         JobEvent::Error(e) => {
-            if mine(&e.job_id) {
-                let lang = shared.borrow().lang.clone();
-                finish_with(shared, "error", err_text(&e.code, &e.message, &lang));
+            if !mine(&e.job_id) {
+                return;
             }
+            if e.code == "password_required" || e.code == "wrong_password" {
+                ask_password(shared, e.code == "wrong_password");
+                return;
+            }
+            let lang = shared.borrow().lang.clone();
+            finish_with(shared, "error", err_text(&e.code, &e.message, &lang));
         }
         _ => {}
     }

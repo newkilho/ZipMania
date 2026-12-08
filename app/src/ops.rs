@@ -127,13 +127,16 @@ pub fn extract(
 
 /// 탐색기 끌어 놓기 해제(selected 를 dest 아래 경로 유지, 이미 있는 파일 건너뜀) → (job_id, 취소 플래그)
 /// 작업 등록 없음 = 다른 창 작업과 동시 가능, 모달 진행 창이 끝까지 기다린다(D3.15), 결과는 hwnd 앞으로 JobEvent
+/// password None = 세션 암호, 준 암호는 성공 시 세션 암호로 보관
 pub fn extract_for_drag(
     hwnd: isize,
     archive: String,
     dest: String,
     selected: Vec<String>,
+    password: Option<String>,
 ) -> Result<(String, std::sync::Arc<std::sync::atomic::AtomicBool>), ZipManiaError> {
-    let password = session_pw_get(&archive);
+    let given = password.is_some();
+    let password = password.or_else(|| session_pw_get(&archive));
     let opts = ExtractOptions {
         archive,
         dest,
@@ -152,7 +155,14 @@ pub fn extract_for_drag(
         // 패닉도 결과로, 이벤트가 안 오면 진행 창의 중첩 루프가 끝나지 않는다
         let run = std::panic::AssertUnwindSafe(|| router.for_archive(&opts.archive).extract(&opts, &mut on_progress, flag));
         let ev = match std::panic::catch_unwind(run) {
-            Ok(result) => extract_event(&id, result),
+            Ok(result) => {
+                if let (true, Some(pw), ExtractResult::Done { status, .. }) = (given, &opts.password, &result) {
+                    if *status == "ok" || *status == "warning" {
+                        session_pw_set(&opts.archive, pw);
+                    }
+                }
+                extract_event(&id, result)
+            }
             Err(_) => JobEvent::Error(JobErrorEvent { job_id: id.clone(), code: "engine_error".into(), message: String::new() }),
         };
         jobs::post(hwnd, ev);
