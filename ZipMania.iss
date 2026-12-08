@@ -387,6 +387,9 @@ begin
   ExtractTemporaryFile('{#MyAppName}.exe');
   StopApp(ExpandConstant('{tmp}\{#MyAppName}.exe'), '/close');
 
+  // Leftover from an earlier install whose DLL was still locked: try on every install, not only DLL updates
+  DeleteFile(ExpandConstant('{app}\') + SHELL_DLL_OLD);
+
   if ShouldInstallShellDll then begin
     WizardForm.StatusLabel.Caption := ExpandConstant('{cm:RestartingExplorer}');
     PrepareShellDllSlot;
