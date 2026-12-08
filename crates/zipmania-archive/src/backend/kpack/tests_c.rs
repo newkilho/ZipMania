@@ -1,8 +1,8 @@
-//! 디스크 이미지, 확장자 미상 시험 — iso, udf, img, dmg 를 7z.dll 과 같게 읽는지, 확장자 없는 파일 판정 (D3.35)
+//! 디스크 이미지, 확장자 미상 시험 — iso, udf, img, dmg 를 7z.exe 와 같게 읽는지, 확장자 없는 파일 판정 (D3.35)
 
 use super::arch::{open, Opened};
 use super::tests_b::cross;
-use super::tests_sz::{bin, no_cancel, opts, status, sz, text, z, Tmp};
+use super::tests_sz::{no_cancel, opts, status, text, z, Tmp};
 use super::*;
 use std::path::PathBuf;
 use std::process::Command;
@@ -64,7 +64,7 @@ fn put_src(t: &Tmp) {
 }
 
 #[test]
-fn iso_udf_를_7z_dll_과_같게_읽는다() {
+fn iso_udf_를_7z_와_같게_읽는다() {
     let t = Tmp::new("c_iso");
     put_src(&t);
     imapi(&t, "joliet.iso", 3);
@@ -84,7 +84,7 @@ fn iso_udf_를_7z_dll_과_같게_읽는다() {
 }
 
 #[test]
-fn img_를_7z_dll_과_같게_읽는다() {
+fn img_를_7z_와_같게_읽는다() {
     let t = Tmp::new("c_img");
     // KPack 표본의 FAT32 VHD → 7z.exe 로 원시 디스크(MBR) → 그 안의 FAT 분할
     std::fs::copy(kpack_data("kpack-format/tests/data/vdisk/real.7z"), t.0.join("real.7z")).unwrap();
@@ -92,10 +92,9 @@ fn img_를_7z_dll_과_같게_읽는다() {
     z(&t, &["e", "-y", "-tvhd", "-odisk", "p.vhd"]);
     let raw = std::fs::read_dir(t.0.join("disk")).unwrap().flatten().next().unwrap().path();
     std::fs::rename(&raw, t.0.join("disk.img")).unwrap();
-    // MBR 원시 디스크 = 7z.dll 은 못 엶(img 후보에 MBR 없음), 우리는 분할 목록
+    // MBR 원시 디스크 = 분할 목록
     let parts = Kpack::new().list(&t.s("disk.img"), None).unwrap();
     assert!(!parts.is_empty() && parts.iter().all(|e| !e.is_dir), "{parts:?}");
-    assert!(sz().list(&t.s("disk.img"), None).is_err());
     z(&t, &["e", "-y", "-tmbr", "-opart", "disk.img"]);
     let fat = std::fs::read_dir(t.0.join("part")).unwrap().flatten().max_by_key(|e| e.metadata().unwrap().len()).unwrap().path();
     std::fs::rename(&fat, t.0.join("fat.img")).unwrap();
@@ -103,7 +102,7 @@ fn img_를_7z_dll_과_같게_읽는다() {
 }
 
 #[test]
-fn dmg_를_7z_dll_과_같게_읽는다() {
+fn dmg_를_7z_와_같게_읽는다() {
     let t = Tmp::new("c_dmg");
     for f in ["hfs_UDZO.dmg", "fat_UDZO.dmg", "apfs_ULFO.dmg", "hfs_UDBZ.dmg"] {
         std::fs::copy(kpack_data("kpack-format/tests/data/dmg").join(f), t.0.join(f)).unwrap();
@@ -120,7 +119,7 @@ fn 확장자_없는_파일은_내용으로_판정한다() {
     std::fs::rename(t.0.join("a.7z"), t.0.join("seven")).unwrap();
     std::fs::rename(t.0.join("a.zip"), t.0.join("zipped")).unwrap();
     std::fs::copy(kpack_data("kpack-rar/tests/data/rarfile/rar5-subdirs.rar"), t.0.join("rarred")).unwrap();
-    let r = crate::backend::Router::new(bin(crate::backend::sevenzip::ffi::LIB_FILE));
+    let r = crate::backend::Router::new();
     for f in ["seven", "zipped", "rarred"] {
         let arc = t.s(f);
         assert_eq!(r.for_archive(&arc).id(), "kpack", "{f}");
@@ -142,7 +141,7 @@ fn 확장자_없는_파일은_내용으로_판정한다() {
 
 #[test]
 fn 라우터가_이미지와_미상을_kpack_에_준다() {
-    let r = crate::backend::Router::new(bin(crate::backend::sevenzip::ffi::LIB_FILE));
+    let r = crate::backend::Router::new();
     for p in ["x.iso", "x.img", "x.udf", "x.dmg", "x.squashfs", "x.iso.001", "확장자없음", "x.unknownext"] {
         assert_eq!(r.for_archive(p).id(), "kpack", "{p}");
     }

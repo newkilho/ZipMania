@@ -1,7 +1,7 @@
-//! 그 밖 형식 시험 — rar, cab, wim, msi, chm, cpio, deb, lzh, arj 를 7z.dll 과 같게 읽는지 (D3.33)
+//! 그 밖 형식 시험 — rar, cab, wim, msi, chm, cpio, deb, lzh, arj 를 7z.exe 와 같게 읽는지 (D3.33)
 
 use super::arch::{open, Opened};
-use super::tests_sz::{bin, no_cancel, opts, shape, status, sz, text, z, Tmp};
+use super::tests_sz::{no_cancel, opts, shape, status, sz, text, z, Tmp};
 use super::*;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -33,11 +33,11 @@ fn tree(root: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
     out
 }
 
-/// 우리 목록, 해제, 검사 = 7z.dll 과 같음, 반환 = 항목 수
+/// 우리 목록, 해제, 검사 = 7z.exe 와 같음, 반환 = 항목 수
 pub(super) fn cross(t: &Tmp, arc: &str, pw: Option<&str>) -> usize {
     let name = Path::new(arc).file_name().unwrap().to_string_lossy().into_owned();
-    if let Ok(Opened::Delegate(why)) = open(arc, pw) {
-        panic!("{name}: 위임됨 ({why})");
+    if let Ok(Opened::Refused(why)) = open(arc, pw) {
+        panic!("{name}: 못 엶 ({why})");
     }
     let ours = Kpack::new().list(arc, pw).unwrap();
     let theirs = sz().list(arc, pw).unwrap();
@@ -66,7 +66,7 @@ fn cp949(s: &str) -> Vec<u8> {
 }
 
 #[test]
-fn rar_를_7z_dll_과_같게_읽는다() {
+fn rar_를_7z_와_같게_읽는다() {
     let t = Tmp::new("b_rar");
     let d = rar_dir();
     for f in ["rar3-subdirs.rar", "rar5-subdirs.rar", "rar3-solid.rar", "rar5-solid.rar", "rar5-times.rar", "rar5-crc.rar", "rar5-blake.rar"] {
@@ -74,7 +74,7 @@ fn rar_를_7z_dll_과_같게_읽는다() {
     }
     for f in ["rar5-psw.rar", "rar3-comment-psw.rar", "rar5-hpsw.rar", "rar3-comment-hpsw.rar"] {
         cross(&t, &d.join(f).to_string_lossy(), Some("password"));
-    }    // RAR3 유니코드 이름 = unrar 와 같음, 7z.dll 은 깨뜨림
+    }    // RAR3 유니코드 이름 = unrar 와 같음, 7-Zip 은 깨뜨림
     let names: Vec<String> = Kpack::new().list(&d.join("unicode.rar").to_string_lossy(), None).unwrap().into_iter().map(|e| e.path).collect();
     assert!(names.contains(&"уииоотивл.txt".to_string()), "{names:?}");
 }
@@ -155,7 +155,7 @@ fn put(t: &Tmp, dir: &str, fs: &[(String, Vec<u8>)]) {
 }
 
 #[test]
-fn cab_wim_msi_를_7z_dll_과_같게_읽는다() {
+fn cab_wim_msi_를_7z_와_같게_읽는다() {
     let t = Tmp::new("b_ms");
     let fs = files();
     put(&t, "src", &fs);
@@ -188,7 +188,7 @@ fn cab_wim_msi_를_7z_dll_과_같게_읽는다() {
 }
 
 #[test]
-fn chm_을_7z_dll_과_같게_읽는다() {
+fn chm_을_7z_와_같게_읽는다() {
     let mut found = Vec::new();
     for root in [r"C:\Windows\Help", r"C:\Windows\hh.exe"] {
         let Ok(rd) = std::fs::read_dir(root) else { continue };
@@ -328,7 +328,7 @@ fn arj(items: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
 }
 
 #[test]
-fn cpio_deb_lzh_arj_를_7z_dll_과_같게_읽는다() {
+fn cpio_deb_lzh_arj_를_7z_와_같게_읽는다() {
     let t = Tmp::new("b_mine");
     let big = text(150_000, 11);
     let c = cpio(&[
@@ -337,7 +337,7 @@ fn cpio_deb_lzh_arj_를_7z_dll_과_같게_읽는다() {
         ("dir/유니.txt".as_bytes().to_vec(), Some(big.clone())),
     ]);
     std::fs::write(t.0.join("x.cpio"), c).unwrap();
-    // 7z.dll 은 UTF-8 아닌 cpio 이름을 깨뜨림 = 우리만 확인
+    // 7-Zip 은 UTF-8 아닌 cpio 이름을 깨뜨림 = 우리만 확인
     let c = cpio(&[(b"a.txt".to_vec(), Some(b"cpio-data".to_vec())), ("유니.txt".as_bytes().to_vec(), Some(b"u".to_vec())), (cp949("옛이름.txt"), Some(b"legacy".to_vec()))]);
     std::fs::write(t.0.join("y.cpio"), c).unwrap();
     std::fs::write(t.0.join("x.deb"), ar(&[("debian-binary/", b"2.0\n".to_vec()), ("control.tar/", text(3001, 2)), ("data.tar/", big.clone())])).unwrap();
@@ -360,7 +360,7 @@ fn cpio_deb_lzh_arj_를_7z_dll_과_같게_읽는다() {
 
 #[test]
 fn 라우터가_14b_형식을_kpack_에_준다() {
-    let r = crate::backend::Router::new(bin(crate::backend::sevenzip::ffi::LIB_FILE));
+    let r = crate::backend::Router::new();
     for ext in ["rar", "r00", "cbr", "cab", "wim", "msi", "chm", "cpio", "rpm", "deb", "xar", "pkg", "lzh", "lha", "arj", "nsis"] {
         assert_eq!(r.for_archive(&format!("x.{ext}")).id(), "kpack", "{ext}");
     }

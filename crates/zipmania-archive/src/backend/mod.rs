@@ -1,17 +1,20 @@
 //! 압축 백엔드 추상화, ArchiveBackend + 확장자(읽기), 출력 포맷(쓰기)으로 고르는 Router
 //! 새 엔진 = 트레이트 구현 1개 + 등록 1줄, (D3.5)
 
-/// 7z.dll / 7z.so(in-process COM), Windows, macOS 전용, 크레이트 내 유일한 OS 의존 모듈 (D3.22)
+/// 자체 엔진 KPack, Windows, macOS 전용 (D3.32, D3.37)
 /// 타 플랫폼: 컴파일 제외 → Router 가 unsupported 반환
 #[cfg(any(windows, target_os = "macos"))]
-pub mod sevenzip;
-/// xz 자체 엔진(KPack), 7z.dll 과 같은 플랫폼 게이팅 (D3.32)
-#[cfg(any(windows, target_os = "macos"))]
 pub mod kpack;
+/// 시험 대조용 7z.exe 명령 백엔드 (D3.37)
+#[cfg(all(test, any(windows, target_os = "macos")))]
+pub(crate) mod seven_cli;
+/// 엔진 계약 시험
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod engine_tests;
 pub mod unegg;
 pub mod unzip;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -190,7 +193,7 @@ pub type ProgressFn<'a> = dyn FnMut(Progress) + 'a;
 /// 압축 백엔드 공통 인터페이스, 라우팅 후 앱은 이것만 호출
 /// Send + Sync = 소비자가 Router 를 static(OnceLock)으로 들기 위함
 pub trait ArchiveBackend: Send + Sync {
-    /// sevenzip, unegg 등
+    /// kpack, unegg 등
     fn id(&self) -> &'static str;
     /// 소문자, 점 없음
     fn read_exts(&self) -> &'static [&'static str];
@@ -455,45 +458,25 @@ fn unsupported_here() -> ZipManiaError {
 // 새 엔진 = backend/<엔진>.rs 구현 + default_backends 에 push 한 줄(내용 탐지가 되면
 // accepts_unknown() = true), 앱, UI, commands.rs 는 바뀌지 않는다
 
-/// 백엔드 생성 설정, 엔진 추가 시 필드 추가
-#[derive(Debug, Clone)]
-pub struct BackendConfig {
-    pub sevenzip_dll: PathBuf,
-}
-
 /// 이 빌드의 백엔드 목록, 앞일수록 우선
-/// Windows, macOS = sevenzip::SevenZip 보유, Linux = 슬롯 빔 → 읽기 Unsupported, (D3.5)
-fn default_backends(cfg: &BackendConfig) -> Vec<Box<dyn ArchiveBackend>> {
+/// Windows, macOS = Kpack 보유, Linux = 슬롯 빔 → 읽기 Unsupported, (D3.5)
+fn default_backends() -> Vec<Box<dyn ArchiveBackend>> {
     #[allow(unused_mut)]
     let mut v: Vec<Box<dyn ArchiveBackend>> = Vec::new();
 
-    // ZIP 계열 순수 Rust 백엔드, 7z 보다 앞 필수 — 뒤에 두면 7z 가 확장자를 가로챔
+    // ZIP 계열 순수 Rust 백엔드, Kpack 보다 앞 필수 — 뒤에 두면 Kpack 이 확장자를 가로챔
     // 분할, 손상, 못 읽는 방식 zip 은 라우터가 아니라 이 백엔드 안에서 KPack zip 으로 위임 (D3.36)
     #[cfg(any(windows, target_os = "macos"))]
-    v.push(Box::new(unzip::Unzip::with_fallback(Box::new(
-        kpack::Kpack::with_fallback(Box::new(sevenzip::SevenZip::new(cfg.sevenzip_dll.clone()))),
-    ))));
+    v.push(Box::new(unzip::Unzip::with_fallback(Box::new(kpack::Kpack::new()))));
     #[cfg(not(any(windows, target_os = "macos")))]
     v.push(Box::new(unzip::Unzip::new()));
 
-    // 자체 엔진 KPack, 7z/tar 쓰기도 여기, 미담당분(아직 옮기지 않은 형식, 손상)은 이 백엔드 안에서 7z 로 위임 (D3.32)
+    // 자체 엔진 KPack, 나머지 형식 전부 + 확장자 미상, 7z/tar 쓰기 (D3.32, D3.37)
     #[cfg(any(windows, target_os = "macos"))]
-    v.push(Box::new(kpack::Kpack::with_fallback(Box::new(
-        sevenzip::SevenZip::new(cfg.sevenzip_dll.clone()),
-    ))));
-
-    // ── Windows: 7z.dll, macOS: 7z.so, in-process COM (D3.22) ──
-    #[cfg(any(windows, target_os = "macos"))]
-    v.push(Box::new(sevenzip::SevenZip::new(cfg.sevenzip_dll.clone())));
-
-    // Linux 이식 슬롯, 구현체 완성 후 아래를 실제 등록으로 교체, (D3.5)
-    //  #[cfg(target_os = "linux")]
-    // v.push(Box::new(libarchive::LibArchive::new()));
+    v.push(Box::new(kpack::Kpack::new()));
 
     // egg/alz 순수 Rust 백엔드, 잔여 항목 = (D3.9)
     v.push(Box::new(unegg::Unegg::new()));
-
-    let _ = cfg; // 주 엔진 슬롯이 빈 플랫폼에서 미사용 경고 방지
     v
 }
 
@@ -505,17 +488,16 @@ pub struct Router {
     none: Unsupported,
 }
 
-impl Router {
-    /// 7z.dll 경로 = Windows 백엔드 전용, 여기서 DLL 로드 안 함 — 로드는 실제 작업 호출 시점
-    pub fn new(sevenzip_dll_path: PathBuf) -> Self {
-        Router::with_config(BackendConfig {
-            sevenzip_dll: sevenzip_dll_path,
-        })
+impl Default for Router {
+    fn default() -> Self {
+        Router::new()
     }
+}
 
-    /// 설정 → 기본 구성 생성
-    pub fn with_config(cfg: BackendConfig) -> Self {
-        Router::with_backends(default_backends(&cfg))
+impl Router {
+    /// 기본 구성
+    pub fn new() -> Self {
+        Router::with_backends(default_backends())
     }
 
     /// 테스트, 특수 구성용 직접 주입, 앞일수록 우선
@@ -695,7 +677,7 @@ mod router_tests {
         공유가능::<Router>();
 
         static R: std::sync::OnceLock<Router> = std::sync::OnceLock::new();
-        let r = R.get_or_init(|| Router::new(PathBuf::from("7z.dll")));
+        let r = R.get_or_init(|| Router::new());
         // 2번째 호출이 같은 인스턴스인가 = 1회만 구성되는가
         assert!(std::ptr::eq(r, R.get().unwrap()));
     }
@@ -718,15 +700,15 @@ mod platform_tests {
     use super::*;
 
     fn default_router() -> Router {
-        Router::new(PathBuf::from("7z.dll"))
+        Router::new()
     }
 
     #[test]
     #[cfg(any(windows, target_os = "macos"))]
-    fn 주_엔진_플랫폼은_7z_백엔드를_등록한다() {
+    fn 주_엔진_플랫폼은_kpack_을_등록한다() {
         let ids = default_router().backend_ids();
-        assert!(ids.contains(&"sevenzip"), "등록된 백엔드: {ids:?}");
-        // 이미지, 확장자 미상도 KPack (D3.35), 7z.dll 은 KPack 의 폴백
+        assert_eq!(ids, ["unzip", "kpack", "unegg"], "등록된 백엔드");
+        // 이미지, 확장자 미상도 KPack (D3.35)
         assert_eq!(default_router().for_archive("a.iso").id(), "kpack");
         assert_eq!(default_router().for_archive("확장자없음").id(), "kpack");
     }
@@ -743,6 +725,14 @@ mod platform_tests {
         assert_eq!(r.for_archive("a.egg").id(), "unegg");
     }
 
+    /// 상태줄 엔진 버전 = KPack (D3.37)
+    #[test]
+    #[cfg(any(windows, target_os = "macos"))]
+    fn 엔진_버전은_kpack_을_가리킨다() {
+        let v = default_router().engine_version().expect("엔진 버전을 못 읽었다");
+        assert!(v.starts_with("KPack "), "엉뚱한 엔진: {v}");
+    }
+
     #[test]
     fn 라우터_생성은_어느_플랫폼에서도_패닉하지_않는다() {
         let _ = default_router().backend_ids();
@@ -757,8 +747,8 @@ mod unegg_routing_tests {
 
     #[test]
     fn egg_와_alz_는_unegg_백엔드가_맡는다() {
-        // 7z 가 먼저 등록 → 그쪽이 egg/alz 를 선언하면 여기서 sevenzip 이 나옴
-        let r = Router::new(PathBuf::from("7z.dll"));
+        // 앞 백엔드가 egg/alz 를 선언하면 여기서 그 id 가 나옴
+        let r = Router::new();
         assert_eq!(r.for_archive("a.egg").id(), "unegg");
         assert_eq!(r.for_archive("a.alz").id(), "unegg");
         assert_eq!(r.for_archive("A.EGG").id(), "unegg"); // 대소문자 무관
@@ -767,16 +757,16 @@ mod unegg_routing_tests {
     #[test]
     #[cfg(any(windows, target_os = "macos"))]
     fn 나머지_확장자는_kpack_백엔드가_맡는다() {
-        let r = Router::new(PathBuf::from("7z.dll"));
+        let r = Router::new();
         assert_eq!(r.for_archive("a.7z").id(), "kpack");
         assert_eq!(r.for_archive("a.rar").id(), "kpack");
         assert_eq!(r.for_archive("a.iso").id(), "kpack");
     }
 
-    /// zip 계열 = unzip 전담, 7z 보다 뒤에 등록되면 영영 호출 안 됨 → 등록 순서 역전 검사
+    /// zip 계열 = unzip 전담, Kpack 보다 뒤에 등록되면 영영 호출 안 됨 → 등록 순서 역전 검사
     #[test]
     fn zip_계열은_unzip_백엔드가_맡는다() {
-        let r = Router::new(PathBuf::from("7z.dll"));
+        let r = Router::new();
         for p in ["a.zip", "a.zipx", "a.jar", "a.cbz", "A.ZIP"] {
             assert_eq!(r.for_archive(p).id(), "unzip", "{p}");
         }
@@ -786,7 +776,7 @@ mod unegg_routing_tests {
     #[test]
     #[cfg(any(windows, target_os = "macos"))]
     fn xz_는_kpack_백엔드가_맡는다() {
-        let r = Router::new(PathBuf::from("7z.dll"));
+        let r = Router::new();
         for p in ["a.xz", "a.txz", "A.TAR.XZ"] {
             assert_eq!(r.for_archive(p).id(), "kpack", "{p}");
         }
@@ -794,8 +784,8 @@ mod unegg_routing_tests {
 
     #[test]
     fn egg_생성은_unegg_가_받아_거부한다() {
-        // 7z 가 .egg 생성 시도하면 안 됨
-        let r = Router::new(PathBuf::from("7z.dll"));
+        // Kpack 이 .egg 생성 시도하면 안 됨
+        let r = Router::new();
         assert_eq!(r.for_format("egg").id(), "unegg");
     }
 }

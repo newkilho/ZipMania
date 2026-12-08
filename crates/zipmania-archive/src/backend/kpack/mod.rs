@@ -1,6 +1,6 @@
 //! 자체 엔진 KPack 백엔드, Windows/macOS, KPACK_EXTS 전담 (D3.32)
 //! 형식 어댑터(arch) + 해제 수신자 하나(sink) + 7z/tar 만들기, 편집(write)
-//! 미담당분(구조 손상, 못 여는 형식) → 자기 필드의 폴백(7z.dll)으로 위임, 판정은 arch::open 한 곳뿐
+//! 판정은 arch::open 한 곳뿐, 못 여는 것 = 구조 손상 corrupt, 모르는 형식 unsupported (D3.37)
 
 mod arch;
 mod fmts;
@@ -37,53 +37,21 @@ use arch::{Arch, Opened};
 use sink::{Disk, Mode, Sink};
 
 /// KPack 백엔드
-pub struct Kpack {
-    fallback: Option<Box<dyn ArchiveBackend>>,
-}
-
-impl Default for Kpack {
-    fn default() -> Self {
-        Kpack::new()
-    }
-}
+#[derive(Default)]
+pub struct Kpack;
 
 impl Kpack {
-    /// 폴백 없이 생성, 미담당분 = unsupported 거부
     pub fn new() -> Self {
-        Kpack { fallback: None }
+        Kpack
     }
 
-    /// 폴백 백엔드 주입 생성(7z.dll 백엔드)
-    pub fn with_fallback(fallback: Box<dyn ArchiveBackend>) -> Self {
-        Kpack { fallback: Some(fallback) }
-    }
-
-    /// 폴백 있으면 위임, 없으면 이유를 담은 오류
-    fn fb(&self, why: &str) -> Result<&dyn ArchiveBackend, ZipManiaError> {
-        self.fallback
-            .as_deref()
-            .ok_or_else(|| ZipManiaError::new("unsupported", format!("이 아카이브는 처리할 수 없습니다: {why}")))
-    }
-
-    /// 열기, 위임이면 Err(Ok(폴백)), 실패 = Err(Err(오류))
-    fn open<'s>(&'s self, archive: &str, password: Option<&str>) -> Result<Box<dyn Arch>, Result<&'s dyn ArchiveBackend, ZipManiaError>> {
-        match arch::open(archive, password) {
-            Ok(Opened::Mine(a)) => Ok(a),
-            Ok(Opened::Delegate(why)) => Err(self.fb(&why)),
-            Err(e) => Err(Err(e)),
+    /// 열기, 형식은 알지만 못 엶 = corrupt
+    fn open(&self, archive: &str, password: Option<&str>) -> Result<Box<dyn Arch>, ZipManiaError> {
+        match arch::open(archive, password)? {
+            Opened::Mine(a) => Ok(a),
+            Opened::Refused(why) => Err(ZipManiaError::new("corrupt", format!("아카이브가 손상되었습니다: {why}"))),
         }
     }
-}
-
-/// 위임 분기 매크로, 폴백이면 같은 호출을 넘김
-macro_rules! open_or {
-    ($self:ident, $archive:expr, $pw:expr, |$fb:ident| $call:expr, $wrap:expr) => {
-        match $self.open($archive, $pw) {
-            Ok(a) => a,
-            Err(Ok($fb)) => return $call,
-            Err(Err(e)) => return $wrap(e),
-        }
-    };
 }
 
 fn canceled_err() -> ZipManiaError {
@@ -161,13 +129,17 @@ impl ArchiveBackend for Kpack {
         &["7z", "tar"]
     }
 
-    /// 확장자 미상 = 머리 서명으로 판정, 모르면 폴백(7z.dll) (D3.35)
+    /// 확장자 미상 = 머리 서명으로 판정 (D3.35)
     fn accepts_unknown(&self) -> bool {
         true
     }
 
+    fn engine_version(&self) -> Result<String, ZipManiaError> {
+        Ok(format!("KPack {}", kpack_format::VERSION))
+    }
+
     fn list(&self, archive: &str, password: Option<&str>) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
-        let a = open_or!(self, archive, password, |fb| fb.list(archive, password), Err);
+        let a = self.open(archive, password)?;
         Ok(a.entries()
             .iter()
             .map(|e| ArchiveEntry {
@@ -183,7 +155,10 @@ impl ArchiveBackend for Kpack {
 
     fn extract(&self, opts: &ExtractOptions, on_progress: &mut ProgressFn<'_>, cancel: Arc<AtomicBool>) -> ExtractResult {
         let pw = opts.password.as_deref();
-        let a = open_or!(self, &opts.archive, pw, |fb| fb.extract(opts, on_progress, cancel), ExtractResult::Failed);
+        let a = match self.open(&opts.archive, pw) {
+            Ok(a) => a,
+            Err(e) => return ExtractResult::Failed(e),
+        };
         let dest = Path::new(&opts.dest);
         if let Err(e) = std::fs::create_dir_all(dest) {
             return ExtractResult::Failed(ZipManiaError::new("io_error", format!("대상 폴더를 만들지 못했습니다: {e}")));
@@ -215,7 +190,7 @@ impl ArchiveBackend for Kpack {
     }
 
     fn test(&self, archive: &str, password: Option<&str>) -> Result<(), ZipManiaError> {
-        let a = open_or!(self, archive, password, |fb| fb.test(archive, password), Err);
+        let a = self.open(archive, password)?;
         let cancel = AtomicBool::new(false);
         let mut sink = Sink::new(a.entries(), None, Mode::Test(Vec::new()), &cancel, None);
         let r = a.extract(archive, password, &mut sink);
@@ -235,7 +210,7 @@ impl ArchiveBackend for Kpack {
         on_progress: &mut ProgressFn<'_>,
         cancel: Arc<AtomicBool>,
     ) -> Result<Vec<TestEntry>, ZipManiaError> {
-        let a = open_or!(self, archive, password, |fb| fb.test_report(archive, password, on_progress, cancel), Err);
+        let a = self.open(archive, password)?;
         let n = a.entries().len();
         let mut sink = Sink::new(a.entries(), None, Mode::Test(Vec::new()), &cancel, Some(on_progress));
         let r = a.extract(archive, password, &mut sink);
@@ -263,11 +238,7 @@ impl ArchiveBackend for Kpack {
         on_progress: &mut ProgressFn<'_>,
         cancel: Arc<AtomicBool>,
     ) -> Result<Vec<ScanEntry>, ZipManiaError> {
-        let a = match self.open(archive, password) {
-            Ok(a) => a,
-            Err(Ok(fb)) => return fb.scan_report(archive, password, max_size, scan, on_progress, cancel),
-            Err(Err(e)) => return Err(e),
-        };
+        let a = self.open(archive, password)?;
         let ents = a.entries();
         let mode = Mode::Scan { max: max_size, scan, out: Vec::new() };
         let mut sink = Sink::new(ents, None, mode, &cancel, Some(on_progress));
@@ -306,7 +277,7 @@ impl ArchiveBackend for Kpack {
     }
 
     fn read_entry_to_memory(&self, archive: &str, inner_path: &str, password: Option<&str>) -> Result<Vec<u8>, ZipManiaError> {
-        let a = open_or!(self, archive, password, |fb| fb.read_entry_to_memory(archive, inner_path, password), Err);
+        let a = self.open(archive, password)?;
         let i = find(a.as_ref(), inner_path)?;
         let cancel = AtomicBool::new(false);
         let mode = Mode::Mem { limit: crate::formats::MAX_MEMORY_ENTRY_BYTES, out: Vec::new(), over: false };
@@ -325,7 +296,7 @@ impl ArchiveBackend for Kpack {
 
     /// 드래그, 더블클릭 실행용 단일 항목 추출, 디스크 경로라 크기 상한 미적용
     fn extract_entry_to_file(&self, archive: &str, inner_path: &str, dest_file: &Path, password: Option<&str>) -> Result<(), ZipManiaError> {
-        let a = open_or!(self, archive, password, |fb| fb.extract_entry_to_file(archive, inner_path, dest_file, password), Err);
+        let a = self.open(archive, password)?;
         let i = find(a.as_ref(), inner_path)?;
         if let Some(parent) = dest_file.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -351,11 +322,7 @@ impl ArchiveBackend for Kpack {
         mut writer: Box<dyn Write + Send>,
         password: Option<&str>,
     ) -> Result<(), ZipManiaError> {
-        let a = match self.open(archive, password) {
-            Ok(a) => a,
-            Err(Ok(fb)) => return fb.extract_entry_to_writer(archive, inner_path, writer, password),
-            Err(Err(e)) => return Err(e),
-        };
+        let a = self.open(archive, password)?;
         let i = find(a.as_ref(), inner_path)?;
         let cancel = AtomicBool::new(false);
         {

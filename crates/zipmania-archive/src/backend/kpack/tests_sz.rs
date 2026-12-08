@@ -1,20 +1,13 @@
-//! 7z, tar, 단일 스트림 시험 — 7z.exe 가 만든 것을 7z.dll 과 같게 읽고, 우리가 만든 것을 7z.exe 가 푸는지 (D3.32)
+//! 7z, tar, 단일 스트림 시험 — 7z.exe 가 만든 것을 7z.exe 와 같게 읽고, 우리가 만든 것을 7z.exe 가 푸는지 (D3.32)
 
 use super::arch::{open, Opened};
 use super::*;
-use crate::backend::sevenzip::SevenZip;
+pub(super) use crate::backend::seven_cli::sz;
 use crate::formats::{CompressFormat, OverwriteMode};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::process::Command;
 
-pub(super) fn bin(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("app").join("binaries").join(name)
-}
-
-pub(super) fn sz() -> SevenZip {
-    SevenZip::new(bin(crate::backend::sevenzip::ffi::LIB_FILE))
-}
 
 pub(super) struct Tmp(pub(super) PathBuf);
 
@@ -69,13 +62,13 @@ fn make_src(t: &Tmp) -> BTreeMap<String, Vec<u8>> {
 
 /// 7z.exe 실행, 성공 필수
 pub(super) fn z(t: &Tmp, args: &[&str]) {
-    let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE)).current_dir(&t.0).args(args).output().expect("7z.exe");
+    let o = Command::new(crate::backend::seven_cli::exe()).current_dir(&t.0).args(args).output().expect("7z.exe");
     assert!(o.status.success(), "7z {args:?}: {}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
 }
 
 /// 7z.exe 결과 코드
 fn z_ok(t: &Tmp, args: &[&str]) -> bool {
-    Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE)).current_dir(&t.0).args(args).output().unwrap().status.success()
+    Command::new(crate::backend::seven_cli::exe()).current_dir(&t.0).args(args).output().unwrap().status.success()
 }
 
 pub(super) fn opts(archive: &str, dest: &str, pw: Option<&str>) -> ExtractOptions {
@@ -124,7 +117,7 @@ fn same_files(dest: &Path, want: &BTreeMap<String, Vec<u8>>) {
 }
 
 #[test]
-fn 칠집이_만든_7z_와_tar_를_7z_dll_과_같게_읽는다() {
+fn 칠집이_만든_7z_와_tar_를_7z_와_같게_읽는다() {
     let t = Tmp::new("cross");
     let want = make_src(&t);
     let cases: &[(&str, &[&str])] = &[
@@ -162,7 +155,7 @@ fn 칠집이_만든_7z_와_tar_를_7z_dll_과_같게_읽는다() {
 }
 
 #[test]
-fn 단일_스트림을_7z_dll_과_같게_읽는다() {
+fn 단일_스트림을_7z_와_같게_읽는다() {
     let t = Tmp::new("single");
     let data = text(400_000, 9);
     std::fs::write(t.0.join("원본.txt"), &data).unwrap();
@@ -331,7 +324,7 @@ fn 만들기를_취소하면_기존_파일이_남는다() {
 
 #[test]
 fn 라우터가_7z_tar_를_kpack_에_준다() {
-    let r = crate::backend::Router::new(bin(crate::backend::sevenzip::ffi::LIB_FILE));
+    let r = crate::backend::Router::new();
     for a in ["a.7z", "a.cb7", "a.tar", "a.tgz", "a.gz", "a.bz2", "a.zst", "a.lzma", "a.xz", "a.7z.001"] {
         assert_eq!(r.for_archive(a).id(), "kpack", "{a}");
     }
@@ -340,10 +333,10 @@ fn 라우터가_7z_tar_를_kpack_에_준다() {
     assert_eq!(r.for_format("zip").id(), "unzip");
 }
 
-/// 속도 대조(release, --ignored --nocapture), 같은 입력을 7z.dll 백엔드와 견줌
+/// 속도 대조(release, --ignored --nocapture), 같은 입력을 7z.exe 와 견줌
 #[test]
 #[ignore]
-fn 속도_7z_dll_대조() {
+fn 속도_7z_대조() {
     let t = Tmp::new("bench");
     std::fs::create_dir_all(t.0.join("src")).unwrap();
     for i in 0..40 {
@@ -383,7 +376,7 @@ fn 속도_7z_dll_대조() {
         let theirs = time(&mut || assert_eq!(cstatus(&sz().create(&o(t.s(&format!("z.{ext}"))), &mut |_| {}, no_cancel())), "ok"));
         let ks = std::fs::metadata(t.0.join(format!("k.{ext}"))).unwrap().len();
         let zs = std::fs::metadata(t.0.join(format!("z.{ext}"))).unwrap().len();
-        eprintln!("create {ext}: kpack {ours:.0} ms ({ks} B), 7z.dll {theirs:.0} ms ({zs} B), {:.2}x", ours / theirs);
+        eprintln!("create {ext}: kpack {ours:.0} ms ({ks} B), 7z.exe {theirs:.0} ms ({zs} B), {:.2}x", ours / theirs);
         let arc = t.s(&format!("z.{ext}"));
         let ours = time(&mut || {
             let d = t.s("ok");
@@ -395,9 +388,9 @@ fn 속도_7z_dll_대조() {
             let _ = std::fs::remove_dir_all(&d);
             assert_eq!(status(&sz().extract(&opts(&arc, &d, None), &mut |_| {}, no_cancel())), "ok")
         });
-        eprintln!("extract {ext}: kpack {ours:.0} ms, 7z.dll {theirs:.0} ms, {:.2}x", ours / theirs);
+        eprintln!("extract {ext}: kpack {ours:.0} ms, 7z.exe {theirs:.0} ms, {:.2}x", ours / theirs);
         let ours = time(&mut || assert!(Kpack::new().test_report(&arc, None, &mut |_| {}, no_cancel()).is_ok()));
         let theirs = time(&mut || assert!(sz().test_report(&arc, None, &mut |_| {}, no_cancel()).is_ok()));
-        eprintln!("test {ext}: kpack {ours:.0} ms, 7z.dll {theirs:.0} ms, {:.2}x", ours / theirs);
+        eprintln!("test {ext}: kpack {ours:.0} ms, 7z.exe {theirs:.0} ms, {:.2}x", ours / theirs);
     }
 }

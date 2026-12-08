@@ -1,4 +1,4 @@
-//! zip 시험 — Unzip 이 못 여는 zip(분할 .zip.001, .z01, 손상), 확장자 미상 zip(암호, 옛 이름)을 7z.dll 없이 KPack zip 이 읽는지 (D3.36)
+//! zip 시험 — Unzip 이 못 여는 zip(분할 .zip.001, .z01, 손상), 확장자 미상 zip(암호, 옛 이름)을 KPack zip 이 읽는지 (D3.36)
 
 use super::arch::{open, Opened};
 use super::tests_b::cross;
@@ -94,7 +94,7 @@ fn store_zip(files: &[(Vec<u8>, Vec<u8>)], flags: u16, span: Option<usize>) -> V
 }
 
 #[test]
-fn 분할_zip_을_7z_dll_과_같게_읽는다() {
+fn 분할_zip_을_7z_와_같게_읽는다() {
     let t = Tmp::new("d_split");
     put_src(&t);
     // .zip.001 = 통짜를 자른 볼륨
@@ -124,12 +124,10 @@ fn 분할_zip_을_7z_dll_과_같게_읽는다() {
     for (k, v) in &files {
         assert_eq!(&std::fs::read(t.0.join("o_x").join(String::from_utf8(k.clone()).unwrap())).unwrap(), v);
     }
-    // 7z.dll 백엔드 = 볼륨 콜백 없음, .z01 분할을 못 엶 (D3.36)
-    assert!(super::tests_sz::sz().list(&x, None).is_err());
 }
 
 #[test]
-fn 손상_zip_은_7z_dll_없이_로컬_머리로_읽는다() {
+fn 손상_zip_은_로컬_머리로_읽는다() {
     let t = Tmp::new("d_cut");
     put_src(&t);
     z(&t, &["a", "-y", "-tzip", "c.zip", "src"]);
@@ -191,13 +189,13 @@ fn 확장자_없는_zip_도_암호와_옛_이름까지_읽는다() {
 }
 
 #[test]
-fn 라우터의_zip_은_7z_dll_에_닿지_않는다() {
+fn 라우터의_zip_은_unzip_과_kpack_이_맡는다() {
     // Unzip 폴백 = Kpack, Kpack 은 zip 을 위임하지 않음
     let t = Tmp::new("d_router");
     put_src(&t);
     z(&t, &["a", "-y", "-tzip", "-v40k", "r.zip", "src"]);
     let arc = t.s("r.zip.001");
-    let r = crate::backend::Router::new(super::tests_sz::bin(crate::backend::sevenzip::ffi::LIB_FILE));
+    let r = crate::backend::Router::new();
     assert_eq!(r.for_archive(&arc).id(), "kpack");
     assert!(matches!(open(&arc, None), Ok(Opened::Mine(_))));
     let d = t.s("o_r");

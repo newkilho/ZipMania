@@ -1,4 +1,4 @@
-//! ZIP 백엔드 검증, 교차 대조가 핵심 — 7z.dll 산출물을 우리가, 우리 산출물을 7z.dll 이 같게 읽는지
+//! ZIP 백엔드 검증, 교차 대조가 핵심 — 7z.exe 산출물을 우리가, 우리 산출물을 7z.exe 가 같게 읽는지
 //! 목록, 바이트로 양방향 대조(Windows, macOS), 나머지(경로 안전, 손실 방지, CP949, 취소)는 플랫폼 무관
 
 use std::collections::HashMap;
@@ -233,29 +233,9 @@ fn 큰_파일도_암호가_걸리면_순차로_간다() {
 #[cfg(any(windows, target_os = "macos"))]
 mod cross {
     use super::*;
-    use crate::backend::sevenzip::SevenZip;
+    use crate::backend::seven_cli::{exe, sz};
 
-    fn sz() -> SevenZip {
-        SevenZip::new(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("..")
-                .join("..")
-                .join("app")
-                .join("binaries")
-                .join(crate::backend::sevenzip::ffi::LIB_FILE),
-        )
-    }
-
-    fn exe() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("app")
-            .join("binaries")
-            .join(crate::backend::sevenzip::ffi::EXE_FILE)
-    }
-
-    /// 청크 병렬로 만든 zip 을 7z.dll 이 같게 푼다, 청크 하나만 잘려도 여기서 깨진다
+    /// 청크 병렬로 만든 zip 을 7z.exe 가 같게 푼다, 청크 하나만 잘려도 여기서 깨진다
     #[test]
     fn 청크_병렬_산출물을_7z_가_같게_푼다() {
         let td = TempDir::new("cross_bigfile");
@@ -273,7 +253,7 @@ mod cross {
         assert_eq!(ex_status(&r), "ok");
         assert!(
             fs::read(td.join("by7z/big.bin")).unwrap() == body,
-            "7z.dll 해제 결과가 원본과 다르다"
+            "7z.exe 해제 결과가 원본과 다르다"
         );
     }
 
@@ -317,7 +297,7 @@ mod cross {
         }
     }
 
-    /// 우리가 만든 zip 을 7z.dll 이 같게 읽는다
+    /// 우리가 만든 zip 을 7z.exe 가 같게 읽는다
     #[test]
     fn 우리가_만든_zip_을_7z_가_같게_푼다() {
         let td = TempDir::new("mine_to_7z");
@@ -332,11 +312,11 @@ mod cross {
         let r1 = Unzip::new().extract(&extract_opts(&out, &a, None), &mut |_| {}, no_cancel());
         let r2 = sz().extract(&extract_opts(&out, &b, None), &mut |_| {}, no_cancel());
         assert_eq!(ex_status(&r1), "ok");
-        assert_eq!(ex_status(&r2), "ok", "7z.dll 이 우리 zip 을 풀지 못했다");
+        assert_eq!(ex_status(&r2), "ok", "7z.exe 가 우리 zip 을 풀지 못했다");
         assert_eq!(snapshot(Path::new(&a)), snapshot(Path::new(&b)));
     }
 
-    /// 7z.dll 이 만든 zip 을 우리가 같게 읽는다
+    /// 7z.exe 가 만든 zip 을 우리가 같게 읽는다
     #[test]
     fn _7z_가_만든_zip_을_우리가_같게_푼다() {
         let td = TempDir::new("7z_to_mine");
@@ -392,7 +372,7 @@ mod cross {
         // 우리 산출물 → 7z 로 해제
         let d1 = td.s("d1");
         let r = sz().extract(&extract_opts(&mine, &d1, Some(PW)), &mut |_| {}, no_cancel());
-        assert_eq!(ex_status(&r), "ok", "7z.dll 이 우리 암호 zip 을 풀지 못했다");
+        assert_eq!(ex_status(&r), "ok", "7z.exe 가 우리 암호 zip 을 풀지 못했다");
 
         // 7z 산출물 → 우리가 해제
         let d2 = td.s("d2");
@@ -401,7 +381,7 @@ mod cross {
         assert_eq!(snapshot(Path::new(&d1)), snapshot(Path::new(&d2)));
     }
 
-    /// 한글 비밀번호 = 7z.dll 생성 불가(hr=0x80070057), 우리는 생성 가능
+    /// 한글 비밀번호 = 7-Zip 생성 불가, 우리는 생성 가능
     /// 회귀가 아니라 늘어난 능력 — 그 전제가 뒤집히는 것을 잡는 시험
     #[test]
     fn 한글_비밀번호는_우리만_만든다() {
@@ -413,7 +393,7 @@ mod cross {
         let r = sz().create(&create_opts(&theirs, &inputs, 5, Some(PW)), &mut |_| {}, no_cancel());
         assert!(
             matches!(r, CreateResult::Failed(_)),
-            "7z.dll 이 한글 암호 zip 을 만들었다 — 인코딩을 맞춰야 한다"
+            "7-Zip 이 한글 암호 zip 을 만들었다 — 인코딩을 맞춰야 한다"
         );
 
         let mine = td.s("mine.zip");
@@ -476,7 +456,7 @@ mod cross {
         assert!(names.iter().any(|n| n == "src/문서.txt"), "{names:?}");
     }
 
-    /// 병렬 경로로 만든 zip 의 7z.dll 가독성, raw_copy_file 접합 과정의 어긋남 탐지
+    /// 병렬 경로로 만든 zip 의 7z.exe 가독성, raw_copy_file 접합 과정의 어긋남 탐지
     #[test]
     fn 병렬로_만든_zip_을_7z_가_읽는다() {
         let td = TempDir::new("par_7z");
@@ -486,7 +466,7 @@ mod cross {
         assert_eq!(status_of(&r), "ok");
 
         // 7z 의 목록/무결성 둘 다 통과 확인
-        let listed = sz().list(&out, None).expect("7z.dll 이 병렬 산출물을 읽지 못했다");
+        let listed = sz().list(&out, None).expect("7z.exe 가 병렬 산출물을 읽지 못했다");
         assert_eq!(listed.iter().filter(|e| !e.is_dir).count(), 60);
         assert!(sz().test(&out, None).is_ok(), "7z 무결성 검사 실패");
 
@@ -547,22 +527,6 @@ mod cross {
         assert!(!listed.unwrap().is_empty());
     }
 
-    /// 상태줄 엔진 버전 = 여전히 7-Zip
-    /// Router::engine_version = 첫 응답 백엔드 값, Unzip 이 답하면 표시가 사실과 어긋남
-    #[test]
-    fn 엔진_버전은_7zip_을_가리킨다() {
-        let router = crate::backend::Router::new(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("..")
-                .join("..")
-                .join("app")
-                .join("binaries")
-                .join(crate::backend::sevenzip::ffi::LIB_FILE),
-        );
-        let v = router.engine_version().expect("엔진 버전을 못 읽었다");
-        assert!(v.contains("7-Zip"), "상태줄에 엉뚱한 엔진이 뜬다: {v}");
-    }
-
     /// 뷰어와 드래그도 폴백 경로, 손상 zip 의 항목 추출은 KPack 몫
     #[test]
     fn 항목_추출도_폴백을_탄다() {
@@ -589,14 +553,7 @@ mod cross {
         let td = TempDir::new("router");
         let inputs = make_tree(&td);
         let out = td.s("out.zip");
-        let router = crate::backend::Router::new(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("..")
-                .join("..")
-                .join("app")
-                .join("binaries")
-                .join(crate::backend::sevenzip::ffi::LIB_FILE),
-        );
+        let router = crate::backend::Router::new();
         let b = router.for_format("zip");
         assert_eq!(b.id(), "unzip");
         let r = b.create(&create_opts(&out, &inputs, 5, None), &mut |_| {}, no_cancel());
@@ -604,8 +561,7 @@ mod cross {
         assert!(sz().list(&out, None).is_ok());
     }
 
-    /// 7z.dll 로 넘어가는 zip 도 사용자가 고른 인코딩으로 읽는다(cp 속성), 맥 7z.so = 코드 페이지 변환 없음 (D3.25)
-    #[cfg(windows)]
+    /// KPack zip 으로 넘어가는 zip 도 사용자가 고른 인코딩으로 읽는다 (D3.25)
     #[test]
     fn 폴백_zip_도_고른_인코딩을_따른다() {
         use crate::names::{set_override, NameEnc};
@@ -615,7 +571,7 @@ mod cross {
         fs::write(&path, store_zip(&name, b"hello", 0)).unwrap();
         let arc = path.to_string_lossy().to_string();
         set_override(&arc, Some(NameEnc::ShiftJis));
-        let list = sz().list(&arc, None).unwrap();
+        let list = crate::backend::kpack::Kpack::new().list(&arc, None).unwrap();
         set_override(&arc, None);
         assert_eq!(list[0].path, "日本語のファイル名.txt");
     }
@@ -667,7 +623,7 @@ mod cross {
                 .expect("7z.exe 실행 실패");
             assert!(o.status.success(), "{ty} 픽스처 생성 실패");
             let arc = arc.to_string_lossy().to_string();
-            let backend: Box<dyn ArchiveBackend> = if ty == "zip" { Box::new(Unzip::new()) } else { Box::new(sz()) };
+            let backend: Box<dyn ArchiveBackend> = if ty == "zip" { Box::new(Unzip::new()) } else { Box::new(crate::backend::kpack::Kpack::new()) };
 
             let dest = td.s(&format!("ex_{ty}"));
             let r = backend.extract(&extract_opts(&arc, &dest, None), &mut |_| {}, no_cancel());
@@ -1630,6 +1586,7 @@ fn 커진_파일은_병렬을_포기한다() {
             size: if i == liar { 10 } else { body.len() as u64 },
             is_dir: false,
             mtime: None,
+            attrib: None,
         });
     }
 

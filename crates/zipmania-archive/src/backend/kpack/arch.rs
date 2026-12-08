@@ -49,23 +49,23 @@ pub(super) trait Arch: Send {
     }
 }
 
-/// 열기 결과, 직접 담당 또는 이유와 함께 위임
+/// 열기 결과, 열림 또는 형식은 알지만 못 엶(구조 손상, 이유)
 pub(super) enum Opened {
     Mine(Box<dyn Arch>),
-    Delegate(String),
+    Refused(String),
 }
 
 /// 열기 오류 → ZipManiaError
 pub(super) fn open_err(e: KError, password: Option<&str>) -> ZipManiaError {
     match e {
-        KError::NeedPassword => crate::error::classify_open_failure(0, true, false),
-        KError::WrongPassword => crate::error::classify_open_failure(0, true, password.is_some()),
+        KError::NeedPassword => crate::error::classify_open_failure(true, false),
+        KError::WrongPassword => crate::error::classify_open_failure(true, password.is_some()),
         KError::Io(e) => ZipManiaError::new("io_error", format!("아카이브를 읽지 못했습니다: {e}")),
         e => ZipManiaError::new("corrupt", format!("아카이브가 손상되었습니다: {e}")),
     }
 }
 
-/// 판정 지점, 확장자 형식 → 내용 서명 형식 차례, 둘 다 실패 = 위임
+/// 판정 지점, 확장자 형식 → 내용 서명 형식 차례, 아는 형식 없음 = unsupported
 pub(super) fn open(archive: &str, password: Option<&str>) -> Result<Opened, ZipManiaError> {
     let io = |e: std::io::Error| ZipManiaError::new("io_error", format!("아카이브를 열지 못했습니다: {e}"));
     let mut src = open_src(archive).map_err(io)?;
@@ -80,15 +80,15 @@ pub(super) fn open(archive: &str, password: Option<&str>) -> Result<Opened, ZipM
             cand.push(k);
         }
     }
-    let mut why = String::from("형식");
+    let mut why: Option<String> = None;
     // 끝 = Some(결과), 다음 후보 = None
-    let decide = |r: Result<Box<dyn Arch>, KError>, why: &mut String| -> Option<Result<Opened, ZipManiaError>> {
+    let decide = |r: Result<Box<dyn Arch>, KError>, why: &mut Option<String>| -> Option<Result<Opened, ZipManiaError>> {
         match r {
             Ok(a) => Some(Ok(Opened::Mine(a))),
             Err(KError::Io(e)) => Some(Err(io(e))),
             Err(e @ (KError::NeedPassword | KError::WrongPassword)) => Some(Err(open_err(e, password))),
             Err(e) => {
-                *why = e.to_string();
+                *why = Some(e.to_string());
                 None
             }
         }
@@ -111,7 +111,10 @@ pub(super) fn open(archive: &str, password: Option<&str>) -> Result<Opened, ZipM
             return x;
         }
     }
-    Ok(Opened::Delegate(why))
+    match why {
+        Some(w) => Ok(Opened::Refused(w)),
+        None => Err(ZipManiaError::new("unsupported", "지원하지 않는 형식입니다.")),
+    }
 }
 
 fn open_kind(k: Kind, src: &mut Src, archive: &str, base: &str, password: Option<&str>) -> Result<Box<dyn Arch>, KError> {

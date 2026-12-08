@@ -49,7 +49,7 @@ impl NameEnc {
         NameEnc::ALL.into_iter().find(|e| e.id() == id)
     }
 
-    /// Windows 코드 페이지 번호, 7z.dll cp 속성용
+    /// Windows 코드 페이지 번호
     pub fn codepage(self) -> u32 {
         match self {
             NameEnc::Utf8 => 65001,

@@ -1,28 +1,15 @@
-//! KPack 백엔드 시험, 7z.exe 가 만든 파일을 7z.dll 과 같게 푸는지 대조 (D3.32)
+//! KPack 백엔드 시험, 7z.exe 가 만든 파일을 7z.exe 와 같게 푸는지 대조 (D3.32)
 
 use super::arch::{open, Opened};
 use super::*;
-use crate::backend::sevenzip::SevenZip;
+use crate::backend::seven_cli::sz;
 use crate::formats::OverwriteMode;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
 
-fn bin(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("app")
-        .join("binaries")
-        .join(name)
-}
-
-fn sz() -> SevenZip {
-    SevenZip::new(bin(crate::backend::sevenzip::ffi::LIB_FILE))
-}
-
 fn kp() -> Kpack {
-    Kpack::with_fallback(Box::new(sz()))
+    Kpack::new()
 }
 
 struct Tmp(PathBuf);
@@ -67,7 +54,7 @@ fn corpus(n: usize, seed: u64) -> Vec<u8> {
 /// 7z.exe 로 xz 만들기, out = 아카이브 이름
 fn make_xz(t: &Tmp, data: &[u8], out: &str, args: &[&str]) -> String {
     std::fs::write(t.0.join("in.bin"), data).unwrap();
-    let o = Command::new(bin(crate::backend::sevenzip::ffi::EXE_FILE))
+    let o = Command::new(crate::backend::seven_cli::exe())
         .current_dir(&t.0)
         .args(["a", "-txz", "-y"])
         .args(args)
@@ -104,7 +91,7 @@ fn status(r: &ExtractResult) -> &'static str {
 }
 
 #[test]
-fn 칠집이_만든_xz_를_7z_dll_과_같게_푼다() {
+fn 칠집이_만든_xz_를_7z_와_같게_푼다() {
     let t = Tmp::new("same");
     let data = corpus(3 << 20, 7);
     let settings: [&[&str]; 5] = [
@@ -189,13 +176,14 @@ fn 손상되면_경고하고_기존_파일을_지킨다() {
 }
 
 #[test]
-fn 잘린_파일은_7z_로_넘긴다() {
+fn 잘린_파일은_손상으로_알린다() {
     let t = Tmp::new("cut");
     let data = corpus(100_000, 17);
     let arc = make_xz(&t, &data, "cut.xz", &[]);
     let b = std::fs::read(&arc).unwrap();
     std::fs::write(&arc, &b[..b.len() - 20]).unwrap();
-    assert!(matches!(open(&arc, None), Ok(Opened::Delegate(_))));
+    assert!(matches!(open(&arc, None), Ok(Opened::Refused(_))));
+    assert_eq!(kp().list(&arc, None).unwrap_err().code, "corrupt");
 }
 
 #[test]
@@ -236,4 +224,58 @@ fn 빈_xz_도_푼다() {
     let dest = t.s("out");
     assert_eq!(status(&kp().extract(&opts(&arc, &dest), &mut |_| {}, no_cancel())), "ok");
     assert_eq!(std::fs::read(t.0.join("out/e")).unwrap().len(), 0);
+}
+
+#[cfg(test)]
+mod test_report_tests {
+    use super::super::finish_test_report;
+    use crate::models::TestEntry;
+
+    fn entry(ok: bool) -> TestEntry {
+        TestEntry {
+            path: "a.txt".into(),
+            is_dir: false,
+            expected_crc: Some(1),
+            actual_crc: Some(if ok { 1 } else { 2 }),
+            ok,
+        }
+    }
+
+    /// 미완료 → 부분 결과를 성공으로 주지 않음
+    #[test]
+    fn 마치지_못한_검사는_성공이_아니다() {
+        let e = finish_test_report(false, 1, vec![entry(true)]).expect_err("부분 결과를 성공으로 줬다");
+        assert_eq!(e.code, "corrupt");
+        // 결과 0개도 같다
+        assert!(finish_test_report(false, 0, Vec::new()).is_err());
+    }
+
+    /// 운영 코드가 판정 함수를 거치는지 소스로 확인(D3.5)
+    #[test]
+    fn 상세_테스트는_판정_함수를_거친다() {
+        let src = include_str!("mod.rs");
+        assert!(
+            src.contains("finish_test_report(completed, n, report)"),
+            "test_report 가 판정 함수를 거치지 않는다(부분 결과가 성공으로 샌다)"
+        );
+    }
+
+    /// 결과 없는 항목 있으면 성공 아님
+    #[test]
+    fn 결과가_빠진_항목이_있으면_성공이_아니다() {
+        let e = finish_test_report(true, 3, vec![entry(true), entry(true)])
+            .expect_err("두 개만 검사하고 성공으로 줬다");
+        assert_eq!(e.code, "corrupt");
+        assert!(e.message.contains("2/3"), "몇 개가 빠졌는지 알려 주지 않는다: {}", e.message);
+        // 목록 수만큼 도착 시 통과
+        assert!(finish_test_report(true, 2, vec![entry(true), entry(true)]).is_ok());
+    }
+
+    /// 개별 CRC 오류 = 오류 아닌 결과, 마쳤으면 그대로 반환
+    #[test]
+    fn 마친_검사는_항목_실패를_그대로_돌려준다() {
+        let r = finish_test_report(true, 2, vec![entry(true), entry(false)]).expect("마친 검사다");
+        assert_eq!(r.len(), 2);
+        assert!(!r[1].ok, "깨진 항목 표시가 사라졌다");
+    }
 }

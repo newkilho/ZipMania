@@ -163,7 +163,7 @@ pub fn entry_name<R: Read>(f: &ZipFile<'_, R>, enc: crate::names::NameEnc) -> St
     } else {
         f.name().replace('\\', "/")
     };
-    // zip = src/, 7z.dll = src, 7z 표기로 통일
+    // zip = src/, 7z = src, 7z 표기로 통일
     // 선택 해제, 충돌 검사, 중첩 뷰어가 UI 경로와 문자열 비교 → 갈라지면 폴더 선택이 안 풀림
     s.trim_end_matches('/').to_string()
 }

@@ -15,6 +15,26 @@ pub struct InputItem {
     pub size: u64,
     pub is_dir: bool,
     pub mtime: Option<SystemTime>,
+    pub attrib: Option<u32>,
+}
+
+/// 7z 속성 값, Windows = 파일 속성, 그 밖 = 유닉스 권한 << 16 + 0x8000 (+ 폴더 0x10)
+fn attrib(meta: &std::fs::Metadata) -> Option<u32> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        Some(meta.file_attributes())
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        Some(((meta.permissions().mode() & 0xFFFF) << 16) | 0x8000 | if meta.is_dir() { 0x10 } else { 0 })
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = meta;
+        None
+    }
 }
 
 /// 폴더와 파일 입력 재귀 수집, 2번째 값 = 누락분(링크, 읽기 실패, 이름 없음)
@@ -42,7 +62,8 @@ pub fn collect(inputs: &[String]) -> (Vec<InputItem>, Vec<MissingItem>) {
                 source: Some(p.to_path_buf()),
                 size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
                 is_dir: false,
-                mtime: meta.and_then(|m| m.modified().ok()),
+                mtime: meta.as_ref().and_then(|m| m.modified().ok()),
+                attrib: meta.as_ref().and_then(attrib),
             });
         } else {
             // 폴더도 파일도 아님(소실, 읽기 실패) → 누락 보고, 조용히 넘기면 ok
@@ -64,12 +85,14 @@ fn entry_name(name: String) -> String {
 }
 
 fn add_dir(items: &mut Vec<InputItem>, dir: &Path, rel: &str, skipped: &mut Vec<MissingItem>) {
+    let meta = std::fs::metadata(dir).ok();
     items.push(InputItem {
         name: rel.to_string(),
         source: None,
         size: 0,
         is_dir: true,
-        mtime: std::fs::metadata(dir).and_then(|m| m.modified()).ok(),
+        mtime: meta.as_ref().and_then(|m| m.modified().ok()),
+        attrib: meta.as_ref().and_then(attrib),
     });
     let read = match std::fs::read_dir(dir) {
         Ok(r) => r,
@@ -116,6 +139,7 @@ fn add_dir(items: &mut Vec<InputItem>, dir: &Path, rel: &str, skipped: &mut Vec<
                 size: meta.len(),
                 is_dir: false,
                 mtime: meta.modified().ok(),
+                attrib: attrib(&meta),
             });
         }
     }

@@ -128,7 +128,7 @@ impl SzSource for Src<'_> {
 fn new_items(items: &[InputItem]) -> Vec<SzNewItem> {
     items
         .iter()
-        .map(|i| SzNewItem { name: i.name.clone(), is_dir: i.is_dir, size: i.size, mtime: Some(filetime(i.mtime)), attrib: None })
+        .map(|i| SzNewItem { name: i.name.clone(), is_dir: i.is_dir, size: i.size, mtime: Some(filetime(i.mtime)), attrib: i.attrib })
         .collect()
 }
 
@@ -250,6 +250,9 @@ pub(super) fn edit(opts: &EditOptions, on_progress: &mut ProgressFn<'_>, cancel:
     let io_err = |e: io::Error| ZipManiaError::new("io_error", format!("아카이브를 읽지 못했습니다: {e}"));
     let removes: Vec<String> = opts.remove.iter().map(|s| s.replace('\\', "/").trim_end_matches('/').to_string()).collect();
     let (items, skipped) = crate::inputs::collect(&opts.add);
+    if items.is_empty() && opts.remove.is_empty() {
+        return CreateResult::Failed(ZipManiaError::new("no_input", "추가할 파일이 없습니다."));
+    }
     let new_names: std::collections::HashSet<String> = items.iter().map(|i| i.name.replace('\\', "/")).collect();
     let password = opts.password.as_deref().filter(|p| !p.is_empty());
     let mut old = match File::open(&opts.archive) {

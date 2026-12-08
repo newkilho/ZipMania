@@ -103,16 +103,13 @@ pub const READ_EXTS: &[&str] = &[
     "msi", "msp", "msm", "cpio", "rpm", "deb", "xar", "pkg", "chm", "nsis", //
     // 분할 파일
     "001", //
-    // 만화책 아카이브, 7z.dll 이 모르는 별칭 → 매핑에서 zip, rar, 7z 로 전달
+    // 만화책 아카이브, zip, rar, 7z 의 별칭
     "cbz", "cbr", "cb7", //
-    // 이스트소프트 포맷, 7z.dll 아니라 unegg 백엔드(순수 Rust) 담당
+    // 이스트소프트 포맷, unegg 백엔드(순수 Rust) 담당
     "egg", "alz",
 ];
 
-/// 7z.dll 담당 = READ_EXTS - 다른 백엔드 소관
-/// 겹치면 먼저 등록된 쪽이 가로챔, 검사 = 백엔드_분담이_정본을_덮는다
-pub const SEVENZIP_EXTS: &[&str] = &[];
-
+/// 백엔드별 담당 = READ_EXTS 를 빈틈없이, 겹치지 않게 나눔, 검사 = 백엔드_분담이_정본을_덮는다
 /// unzip 담당 = ZIP 계열 전부(읽기, 쓰기 동일 목록), 001 추가 금지 — 7z 분할 조각
 pub const UNZIP_EXTS: &[&str] = &["zip", "zipx", "jar", "cbz"];
 
@@ -245,9 +242,8 @@ mod ext_tests {
 
     #[test]
     fn 백엔드_분담이_정본을_덮는다() {
-        // 백엔드 4개가 정본을 빈틈없이, 겹침없이 분담
-        let lists: [(&str, &[&str]); 4] = [
-            ("sevenzip", SEVENZIP_EXTS),
+        // 백엔드 3개가 정본을 빈틈없이, 겹침없이 분담
+        let lists: [(&str, &[&str]); 3] = [
             ("unzip", UNZIP_EXTS),
             ("unegg", UNEGG_EXTS),
             ("kpack", KPACK_EXTS),
