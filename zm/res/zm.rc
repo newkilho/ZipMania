@@ -1,11 +1,9 @@
-// zm.exe 리소스 = 앱 아이콘 + 버전 정보, 앱과 같은 icon.ico
+// zm.exe 리소스 = 버전 정보만, 아이콘 없음 (D3.38)
 // 버전 = 날짜(YYYY.M.D), zm 코드를 고친 날에만 올림 (D3.38)
 #include <winver.h>
 
 #define ZM_VER      2026,12,8,0
 #define ZM_VER_STR  "2026.12.8"
-
-1 ICON "../app/icons/icon.ico"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION     ZM_VER

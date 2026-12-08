@@ -27,7 +27,7 @@ $(OBJDIR) $(OUTDIR):
 $(OBJDIR)/main.o: src/main.c Makefile | $(OBJDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR)/zm_res.o: res/zm.rc ../app/icons/icon.ico Makefile | $(OBJDIR)
+$(OBJDIR)/zm_res.o: res/zm.rc Makefile | $(OBJDIR)
 	$(WINDRES) -I res $< -o $@
 
 # 심볼은 .dbg 로 빼고 strip, .gnu_debuglink 만 남김
