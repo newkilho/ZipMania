@@ -540,7 +540,7 @@ mod tests {
         assert!(st.success());
         let archive = archive.to_string_lossy().to_string();
 
-        let entries = zipmania_archive::Router::new(crate::paths::sevenzip_dll_file().unwrap())
+        let entries = zipmania_archive::Router::new()
             .for_archive(&archive)
             .list(&archive, None)
             .unwrap();

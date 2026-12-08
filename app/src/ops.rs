@@ -51,9 +51,8 @@ pub fn session_pw_clear_if_other(archive: &str) {
     }
 }
 
-pub fn router() -> Result<Router, ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
-    Ok(Router::new(dll))
+pub fn router() -> Router {
+    Router::new()
 }
 
 /// 해제 전 충돌 검사 → 대상 폴더에 이미 있는 내부 경로 목록
@@ -65,7 +64,7 @@ pub fn check_conflicts(
     selected: &[String],
     password: Option<String>,
 ) -> Result<Vec<String>, ZipManiaError> {
-    let router = router()?;
+    let router = router();
     let password = password.or_else(|| session_pw_get(archive));
     router
         .for_archive(archive)
@@ -84,7 +83,6 @@ pub fn extract(
     decisions: HashMap<String, String>,
     password: Option<String>,
 ) -> Result<String, ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
     let password = password.or_else(|| session_pw_get(&archive));
     let decisions = decisions
         .into_iter()
@@ -111,7 +109,7 @@ pub fn extract(
     let id = job_id.clone();
     std::thread::spawn(move || {
         let job = job;
-        let router = Router::new(dll);
+        let router = Router::new();
         let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
         let result = router.for_archive(&opts.archive).extract(&opts, &mut on_progress, cancel);
         // 성공 시에만 세션 암호 보관
@@ -135,7 +133,6 @@ pub fn extract_for_drag(
     dest: String,
     selected: Vec<String>,
 ) -> Result<(String, std::sync::Arc<std::sync::atomic::AtomicBool>), ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
     let password = session_pw_get(&archive);
     let opts = ExtractOptions {
         archive,
@@ -150,7 +147,7 @@ pub fn extract_for_drag(
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (id, flag) = (job_id.clone(), cancel.clone());
     std::thread::spawn(move || {
-        let router = Router::new(dll);
+        let router = Router::new();
         let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
         // 패닉도 결과로, 이벤트가 안 오면 진행 창의 중첩 루프가 끝나지 않는다
         let run = std::panic::AssertUnwindSafe(|| router.for_archive(&opts.archive).extract(&opts, &mut on_progress, flag));
@@ -190,7 +187,6 @@ pub fn create(
     encrypt_names: bool,
     volume: u64,
 ) -> Result<String, ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
     let format_str = format.to_string();
     let opts = CreateOptions {
         output,
@@ -212,7 +208,7 @@ pub fn create(
     let id = job_id.clone();
     std::thread::spawn(move || {
         let job = job;
-        let router = Router::new(dll);
+        let router = Router::new();
         let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
         let result = router.for_format(&format_str).create(&opts, &mut on_progress, cancel);
         // 결과 통지 전에 작업 맵에서 제거
@@ -250,11 +246,11 @@ pub fn verify_archive(hwnd: isize, archive: String, password: Option<String>) {
                 zipmania_archive::volumes::volume_name(p, 1).to_string_lossy().to_string()
             }
         };
-        let error = match router() {
-            Ok(r) => r.for_archive(&target).test(&target, password.as_deref()).err(),
-            Err(e) => Some(e),
-        }
-        .map(|e| (e.code, e.message));
+        let error = router()
+            .for_archive(&target)
+            .test(&target, password.as_deref())
+            .err()
+            .map(|e| (e.code, e.message));
         jobs::post(hwnd, JobEvent::Verified { archive, error });
     });
 }
@@ -270,7 +266,8 @@ pub fn list_archive(hwnd: isize, archive: String, password: Option<String>) {
         session_pw_clear_if_other(&archive);
         let password = password.or_else(|| session_pw_get(&archive));
         let result = router()
-            .and_then(|r| r.for_archive(&archive).list(&archive, password.as_deref()))
+            .for_archive(&archive)
+            .list(&archive, password.as_deref())
             .map_err(fault);
         if result.is_ok() {
             if let Some(pw) = &password {
@@ -294,7 +291,6 @@ pub fn set_name_encoding(archive: &str, id: &str) {
 
 /// 무결성 테스트 작업 → job_id, 결과는 JobEvent::TestReport(항목별 CRC) 또는 Error, 개별 CRC 오류 = ok=false
 pub fn start_test(hwnd: isize, archive: String, password: Option<String>) -> Result<String, ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
     let password = password.or_else(|| session_pw_get(&archive));
     let job_id = JOBS.next_id();
     let cancel = JOBS.start(&job_id, JobInfo { kind: "test", target: archive.clone(), owner: hwnd.to_string() })?;
@@ -302,7 +298,7 @@ pub fn start_test(hwnd: isize, archive: String, password: Option<String>) -> Res
     let id = job_id.clone();
     std::thread::spawn(move || {
         let job = job;
-        let router = Router::new(dll);
+        let router = Router::new();
         let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
         let result = router.for_archive(&archive).test_report(&archive, password.as_deref(), &mut on_progress, cancel);
         job.release();
@@ -322,7 +318,6 @@ pub fn start_test(hwnd: isize, archive: String, password: Option<String>) -> Res
 /// AMSI 바이러스 검사 작업 → job_id, 결과는 JobEvent::ScanReport 또는 Error(amsi_unavailable 포함)
 /// status = clean|malware|error|skipped, 10MB 미만만 메모리 해제
 pub fn start_scan(hwnd: isize, archive: String, password: Option<String>) -> Result<String, ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
     let password = password.or_else(|| session_pw_get(&archive));
     let job_id = JOBS.next_id();
     let cancel = JOBS.start(&job_id, JobInfo { kind: "scan", target: archive.clone(), owner: hwnd.to_string() })?;
@@ -342,7 +337,7 @@ pub fn start_scan(hwnd: isize, archive: String, password: Option<String>) -> Res
             );
             return;
         };
-        let router = Router::new(dll);
+        let router = Router::new();
         let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
         let scan: zipmania_archive::ScanFn = Box::new(move |name, data| session.scan(name, data));
         let result = router.for_archive(&archive).scan_report(
@@ -375,7 +370,6 @@ pub fn start_edit(
     remove: Vec<String>,
     password: Option<String>,
 ) -> Result<String, ZipManiaError> {
-    let dll = crate::paths::sevenzip_dll_file()?;
     let password = password.or_else(|| session_pw_get(&archive));
     let job_id = JOBS.next_id();
     let cancel = JOBS.start(&job_id, JobInfo { kind: "edit", target: archive.clone(), owner: hwnd.to_string() })?;
@@ -383,7 +377,7 @@ pub fn start_edit(
     let id = job_id.clone();
     std::thread::spawn(move || {
         let job = job;
-        let router = Router::new(dll);
+        let router = Router::new();
         let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
         let opts = EditOptions { archive: archive.clone(), add, remove, password: password.clone() };
         let result = router.for_archive(&archive).edit(&opts, &mut on_progress, cancel);
@@ -401,7 +395,8 @@ pub fn read_preview(hwnd: isize, archive: String, inner: String) {
     std::thread::spawn(move || {
         let password = session_pw_get(&archive);
         let result = router()
-            .and_then(|r| r.for_archive(&archive).read_entry_to_memory(&archive, &inner, password.as_deref()))
+            .for_archive(&archive)
+            .read_entry_to_memory(&archive, &inner, password.as_deref())
             .and_then(|bytes| {
                 if bytes.len() as u64 > PREVIEW_MAX_BYTES {
                     Err(ZipManiaError::new(
@@ -438,7 +433,7 @@ fn open_entry_inner(hwnd: isize, archive: &str, inner: &str, password: Option<St
                 .map_err(|e| ZipManiaError::new("io_error", format!("임시 폴더를 만들지 못했습니다: {e}")))?;
         }
         // 대상을 지우지 않는다, 백엔드가 StagedFile 로 쓰므로 그 자리의 파일은 정상 캐시다
-        router()?.for_archive(archive).extract_entry_to_file(archive, inner, &dest_file, password.as_deref())?;
+        router().for_archive(archive).extract_entry_to_file(archive, inner, &dest_file, password.as_deref())?;
         if let Some(pw) = &password {
             session_pw_set(archive, pw);
         }

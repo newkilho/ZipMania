@@ -7,32 +7,6 @@
    ZipMania uses these open-source projects - many thanks to their creators.
 
 
-* 7-Zip 26.02  https://www.7-zip.org/
-
-	7z.dll (7z.so on macOS) is Copyright (C) 1999-2026 Igor Pavlov.
-
-	7-Zip is licensed under the GNU Lesser General Public License (LGPL)
-	version 2.1 or later.
-
-	ZipMania links to 7z.dll / 7z.so dynamically and does not modify it. A copy of
-	the LGPL and the complete 7-Zip source code are available at
-	https://www.7-zip.org/ .
-
-	7z.dll is loaded at run time from the installation folder (7z.so from
-	the app bundle on macOS), so you may replace it with your own build of
-	the same interface.
-
-	The RAR handling code inside 7-Zip carries an additional restriction
-	from the unRAR license:
-
-	   The unRAR sources cannot be used to re-create the RAR compression
-	   algorithm, which is proprietary. Distribution of modified unRAR
-	   sources in separate form or as a part of other software is permitted,
-	   provided that it is clearly stated in the documentation and source
-	   comments that the code may not be used to develop a RAR (WinRAR)
-	   compatible archiver.
-
-
 * zip 8.6.0  https://github.com/zip-rs/zip2
 
 	Copyright (c) 2014 Mathijs van de Nes
@@ -151,12 +125,29 @@
 	PUBLIC DOMAIN (CC0-1.0 or MIT-0)
 
 
-* LZMA SDK (LZMA/LZMA2 decoder C and assembly code from 7-Zip 26.06)
+* LZMA SDK (C and assembly code from 7-Zip 26.06)
   https://www.7-zip.org/sdk.html
 
-	Written by Igor Pavlov. Used to decompress xz files.
+	Written by Igor Pavlov. LZMA, LZMA2, PPMd, BCJ/BCJ2 and delta filters,
+	match finders, SHA-3 and the zstd decoder, used by the KPack engine to
+	compress and decompress 7z, xz, zstd and other formats.
 
 	PUBLIC DOMAIN
+
+	The zstd decoder (ZstdDec.c) was written with reference to zstd
+	(Copyright (c) Meta Platforms, Inc. and affiliates), which is licensed
+	under the BSD 3-Clause License - see [BSD 3-Clause License] below.
+
+
+* LZFSE / LZVN decoder (ported from 7-Zip LzfseDecoder.cpp)
+  https://github.com/lzfse/lzfse
+
+	Copyright (c) 2015-2016, Apple Inc. All rights reserved.
+	Copyright (C) Igor Pavlov.
+
+	Used to decompress Apple disk images.
+
+	BSD 3-Clause License - see [BSD 3-Clause License] below.
 
 
 * crc32fast 1.5.0  https://github.com/srijs/rust-crc32fast
@@ -166,13 +157,23 @@
 	MIT License - see [MIT License] below.
 
 
-* RustCrypto (aes 0.9.2, sha1 0.11.0, sha2 0.11.0, hmac 0.13.0, pbkdf2 0.13.0)
+* RustCrypto (aes 0.9.2, sha1 0.11.0, sha2 0.11.0, md-5 0.11.0, hmac 0.13.0,
+  pbkdf2 0.13.0)
   https://github.com/RustCrypto
 
 	Copyright (c) 2018-2024 The RustCrypto Project Developers
 
-	Used for AES-256 encryption in 7z and zip archives, and SHA-256 checks
-	in xz files.
+	Used for AES encryption in 7z, zip and rar archives, and checksums in
+	xz, rpm and xar files.
+
+	MIT License - see [MIT License] below.
+
+
+* blake2s_simd 1.0.5  https://github.com/oconnor663/blake2_simd
+
+	Copyright (c) 2018 Jack O'Connor
+
+	Used to check BLAKE2sp checksums in rar archives.
 
 	MIT License - see [MIT License] below.
 
@@ -224,7 +225,7 @@
 	MIT License - see [MIT License] below.
 
 
-* serde 1.0.229, serde_json 1.0.151, toml 0.8.2, thiserror 1.0.69,
+* serde 1.0.229, serde_json 1.0.151, toml 0.8.2,
   time 0.3.55, png 0.17.16, winreg 0.52.0, and their small dependencies
   (cfg-if, getrandom, hashbrown, indexmap, memchr, typenum, winnow,
   zeroize and others)
@@ -276,6 +277,39 @@
 	LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 	OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 	SOFTWARE.
+
+
+                           ---------------------------------
+
+
+[BSD 3-Clause License]
+
+	Redistribution and use in source and binary forms, with or without
+	modification, are permitted provided that the following conditions are
+	met:
+
+	1. Redistributions of source code must retain the above copyright
+	   notice, this list of conditions and the following disclaimer.
+
+	2. Redistributions in binary form must reproduce the above copyright
+	   notice, this list of conditions and the following disclaimer in the
+	   documentation and/or other materials provided with the distribution.
+
+	3. Neither the name of the copyright holder nor the names of its
+	   contributors may be used to endorse or promote products derived from
+	   this software without specific prior written permission.
+
+	THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+	"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+	LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+	PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+	HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+	SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+	LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+	DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+	THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+	(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+	OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
                            ---------------------------------

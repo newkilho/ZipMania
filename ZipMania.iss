@@ -19,7 +19,6 @@
 [Files]
 Source: "{#MyAppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}\zm.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#MySrcDir}\7z.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySrcDir}{#MyShellSub}\ZipManiaShell.msix"; DestDir: "{app}{#MyShellSub}"; Flags: ignoreversion
 Source: "{#MyShellDll}"; DestDir: "{app}{#MyShellSub}"; Flags: ignoreversion; Check: ShouldInstallShellDll
 ; 첫 페이지에 그릴 앱 아이콘 - 설치되지 않고 마법사만 쓴다 (서명할 파일이 아니라 저장소에서)
@@ -198,6 +197,8 @@ Filename: "{app}\{#MyAppName}.exe"; Flags: nowait postinstall skipifsilent runas
 [InstallDelete]
 ; 오픈소스 고지는 환경설정 [정보] 페이지가 보여 준다 - 1.1.0 이하가 깔아 둔 파일 정리
 Type: files; Name: "{app}\THIRD-PARTY-NOTICES.txt"
+; 1.2.0 부터 자체 엔진(KPack) - 1.1.x 이하가 깔아 둔 7-Zip 엔진 정리
+Type: files; Name: "{app}\7z.dll"
 
 [UninstallDelete]
 Name: "{app}"; Type: filesandordirs

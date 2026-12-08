@@ -411,13 +411,6 @@ pub fn execute(cmd: &Cmd, out: &mut dyn Report) -> i32 {
     out.line("");
     out.line(&format!("ZipMania {} command line", env!("CARGO_PKG_VERSION")));
     out.line("");
-    let dll = match crate::paths::sevenzip_dll_file() {
-        Ok(d) => d,
-        Err(e) => {
-            out.line(&format!("Error: 7z.dll not found ({e:?})"));
-            return 2;
-        }
-    };
     // 해제, 목록, 검사, 추가는 아카이브가 있어야 함, 없으면 백엔드의 뭉뚱그린 io_error 대신 이름을 알림
     let archives: Vec<String> = if cmd.verb == Verb::ExtractEach {
         std::iter::once(&cmd.archive).chain(cmd.items.iter()).cloned().collect()
@@ -435,7 +428,7 @@ pub fn execute(cmd: &Cmd, out: &mut dyn Report) -> i32 {
     } else {
         archives
     };
-    let router = Router::new(dll);
+    let router = Router::new();
     let started = Instant::now();
     let code = match cmd.verb {
         Verb::Add | Verb::Create => run_create(cmd, &router, out),
@@ -769,15 +762,16 @@ pub fn launch_gui(cmd: Cmd) {
                 return;
             }
             let archives = zipmania_archive::volumes::dedupe_sets(&archives);
-            // -target:auto 는 목록이 필요, dll 을 못 열면 창이 같은 오류를 내므로 name 으로 진행
-            let router = crate::paths::sevenzip_dll_file().ok().map(Router::new);
+            // -target:auto 는 목록이 필요, 목록을 못 읽으면 name 으로 진행
+            let router = Router::new();
             let dest_of = |a: &str| -> String {
                 let subfolder = match cmd.target {
                     Target::None => false,
                     Target::Name => true,
                     Target::Auto => router
-                        .as_ref()
-                        .and_then(|r| r.for_archive(a).list(a, cmd.password.as_deref()).ok())
+                        .for_archive(a)
+                        .list(a, cmd.password.as_deref())
+                        .ok()
                         .map(|e| top_level_count(&e) != 1)
                         .unwrap_or(true),
                 };

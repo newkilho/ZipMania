@@ -236,7 +236,7 @@ fn zip_output_path(inputs: &[String]) -> Option<String> {
 
 /// 아카이브 최상위 항목 수, 첫 경로 조각의 고유 개수, 열기 실패 = None
 fn archive_root_count(archive: &str) -> Option<usize> {
-    let router = crate::ops::router().ok()?;
+    let router = crate::ops::router();
     let entries = router.for_archive(archive).list(archive, crate::ops::session_pw_get(archive).as_deref()).ok()?;
     let mut roots: HashSet<String> = HashSet::new();
     for e in &entries {

@@ -677,7 +677,7 @@ mod router_tests {
         공유가능::<Router>();
 
         static R: std::sync::OnceLock<Router> = std::sync::OnceLock::new();
-        let r = R.get_or_init(|| Router::new());
+        let r = R.get_or_init(Router::new);
         // 2번째 호출이 같은 인스턴스인가 = 1회만 구성되는가
         assert!(std::ptr::eq(r, R.get().unwrap()));
     }
