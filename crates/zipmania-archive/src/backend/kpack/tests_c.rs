@@ -5,12 +5,14 @@ use super::tests_b::cross;
 use super::tests_sz::{no_cancel, opts, status, text, z, Tmp};
 use super::*;
 use std::path::PathBuf;
+#[cfg(windows)]
 use std::process::Command;
 
 fn kpack_data(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../../Component/Rust/KPack/crates").join(rel)
 }
 
+#[cfg(windows)]
 /// IMAPI2FS 로 이미지 만들기, fs 비트 1 ISO9660, 2 Joliet, 4 UDF
 const PS: &str = r#"param([string]$src, [string]$out, [int]$fs)
 $ErrorActionPreference = 'Stop'
@@ -45,6 +47,7 @@ $res = $img.CreateResultImage()
 [ZmIso]::Save($res.ImageStream, $out)
 "#;
 
+#[cfg(windows)]
 fn imapi(t: &Tmp, out: &str, fs: u32) {
     std::fs::write(t.0.join("mk.ps1"), PS).unwrap();
     let o = Command::new("powershell.exe")
@@ -63,6 +66,8 @@ fn put_src(t: &Tmp) {
     }
 }
 
+// IMAPI2FS = Windows 만
+#[cfg(windows)]
 #[test]
 fn iso_udf_를_7z_와_같게_읽는다() {
     let t = Tmp::new("c_iso");

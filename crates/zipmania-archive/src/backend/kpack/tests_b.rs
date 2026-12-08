@@ -159,6 +159,12 @@ fn cab_wim_msi_를_7z_와_같게_읽는다() {
     let t = Tmp::new("b_ms");
     let fs = files();
     put(&t, "src", &fs);
+    z(&t, &["a", "-y", "-twim", "x.wim", "src"]);
+    cross(&t, &t.s("x.wim"), None);
+    // makecab, Windows Installer = Windows 만
+    if !cfg!(windows) {
+        return;
+    }
     // cab, ddf 는 ANSI(CP949) = 옛 이름
     for ty in ["MSZIP", "LZX"] {
         let mut ddf = format!(".Set CabinetNameTemplate={ty}.cab\r\n.Set DiskDirectoryTemplate=.\r\n.Set CompressionType={ty}\r\n.Set MaxDiskSize=0\r\n.Set UniqueFiles=off\r\n").into_bytes();
@@ -173,8 +179,6 @@ fn cab_wim_msi_를_7z_와_같게_읽는다() {
         assert_eq!(cross(&t, &arc, None), fs.len());
         assert_eq!(Kpack::new().read_entry_to_memory(&arc, "한글/문서.txt", None).unwrap(), "안녕하세요".as_bytes());
     }
-    z(&t, &["a", "-y", "-twim", "x.wim", "src"]);
-    cross(&t, &t.s("x.wim"), None);
     // msi = Windows Installer 가 만든 빈 데이터베이스
     let ps = "$i = New-Object -ComObject WindowsInstaller.Installer; $d = $i.OpenDatabase($args[0], 3); $d.Commit()";
     std::fs::write(t.0.join("mk.ps1"), ps).unwrap();
@@ -345,7 +349,9 @@ fn cpio_deb_lzh_arj_를_7z_와_같게_읽는다() {
     let items = [legacy("a.txt", b"lzh-data"), legacy("sub\\옛이름.txt", &big), legacy("한글.bin", b"x")];
     std::fs::write(t.0.join("x.lzh"), lzh(&items)).unwrap();
     std::fs::write(t.0.join("x.arj"), arj(&items)).unwrap();
-    for f in ["x.cpio", "x.deb", "x.lzh", "x.arj"] {
+    // 맥 7zz = lzh, arj 옛 이름을 깨뜨림 → 그 대조는 Windows 만
+    let all: &[&str] = if cfg!(windows) { &["x.cpio", "x.deb", "x.lzh", "x.arj"] } else { &["x.cpio", "x.deb"] };
+    for f in all {
         cross(&t, &t.s(f), None);
     }
     // 옛 이름 = CP949 판별, 상태 표시줄 인코딩
