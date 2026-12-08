@@ -28,3 +28,7 @@ build_mac.local.sh
 # 셸 확장 빌드 산출물, shellext 의 build.bat 이 Z: 배포 폴더로 옮긴다
 shellext/ZipManiaShell.dll
 shellext/ZipManiaShell.msix
+
+# zm.exe (C) 빌드 산출물, zm\build.bat 이 Z: 배포 폴더로 옮긴다
+zm/obj/
+zm/release/
