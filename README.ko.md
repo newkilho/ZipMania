@@ -124,5 +124,5 @@ zm l backup.7z.001                                                              
 이름과 로고, 아이콘은 Kilho.net 의 상표라 이 라이선스에 포함되지 않습니다 —
 고쳐서 배포할 때는 다른 이름과 아이콘을 쓰세요.
 
-7-Zip 의 `7z.dll`(LGPL)을 비롯한 오픈소스 구성 요소는
+LZMA SDK 를 비롯한 오픈소스 구성 요소는
 `THIRD-PARTY-NOTICES.txt` 에 있습니다.

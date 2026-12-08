@@ -123,5 +123,5 @@ Total Commander 用户命令示例 — 命令 `ZipMania.exe`(进度窗口)或 `z
 crate 采用 **MIT 或 Apache-2.0** 双许可。“ZipMania”名称、徽标和图标是
 Kilho.net 的商标，不在该许可证范围内 — 分发修改版本时请使用其他名称和图标。
 
-ZipMania 捆绑了 7-Zip 的 `7z.dll`（LGPL）等开源组件，
+ZipMania 使用的 LZMA SDK 等开源组件，
 详见 `THIRD-PARTY-NOTICES.txt`。

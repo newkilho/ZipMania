@@ -124,5 +124,5 @@ The reusable crates under `crates/` are dual licensed as **MIT OR Apache-2.0**.
 The "ZipMania" name, logos and icons are trademarks of Kilho.net and are not
 covered by that license - distribute modified versions under a different name.
 
-ZipMania bundles 7-Zip's `7z.dll` (LGPL) and other open-source components.
-See `THIRD-PARTY-NOTICES.txt`.
+Open-source components used by ZipMania (LZMA SDK and others) are listed in
+`THIRD-PARTY-NOTICES.txt`.
