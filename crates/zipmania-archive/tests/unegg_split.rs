@@ -289,3 +289,15 @@ fn 실물_분할_egg_중간_볼륨으로_연다() {
     assert_eq!(bytes.len(), 10_485_774);
     assert_eq!(crc_hex(&bytes), "DEE4D582");
 }
+
+/// 열린 파일 하나로는 나머지 볼륨을 찾을 수 없으므로 거부 (D3.5)
+#[test]
+fn 열린_파일의_분할_egg_는_미지원이다() {
+    let dir = tempdir("by_file");
+    let vols = make_split(&fixture("test.egg"), &dir, "byfile", 3);
+    for v in &vols {
+        let e = Unegg::new().list_file(std::fs::File::open(v).unwrap(), None).unwrap_err();
+        assert_eq!(e.code, "unsupported");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

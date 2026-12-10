@@ -426,3 +426,33 @@ fn 해제한_파일은_원본_수정시각을_갖는다() {
         let _ = std::fs::remove_dir_all(&dest);
     }
 }
+
+/// 경로 읽기와 열린 파일 읽기의 목록, 바이트 동일, 파일 위치가 끝이어도 무관 (D3.5)
+#[test]
+fn 열린_파일로_읽어도_경로와_같다() {
+    use std::io::{Seek, SeekFrom};
+    let open = |p: &str| {
+        let mut f = std::fs::File::open(p).unwrap();
+        f.seek(SeekFrom::End(0)).unwrap();
+        f
+    };
+    let be = Unegg::new();
+    for (f, pw) in [("test.egg", None), ("test.alz", None), ("test2.egg", Some(PASSWORD)), ("test2.alz", Some(PASSWORD))] {
+        let arc = fixture(f);
+        let by_path = be.list(&arc, pw).unwrap();
+        let by_file = be.list_file(open(&arc), pw).unwrap();
+        assert!(!by_path.is_empty());
+        assert_eq!(format!("{by_path:?}"), format!("{by_file:?}"), "{f}");
+        for e in by_path.iter().filter(|e| !e.is_dir) {
+            assert_eq!(
+                be.read_entry_to_memory(&arc, &e.path, pw).unwrap(),
+                be.read_entry_from_file(open(&arc), &e.path, pw).unwrap(),
+                "{f}"
+            );
+        }
+    }
+    let arc = fixture("test2.egg");
+    let name = &be.list(&arc, None).unwrap()[0].path;
+    let e = be.read_entry_from_file(open(&arc), name, None).unwrap_err();
+    assert_eq!(e.code, "password_required");
+}

@@ -1720,3 +1720,69 @@ fn cp949_비밀번호_zip_을_푼다() {
     assert_eq!(fs::read(&one).unwrap(), body);
     assert_eq!(u.read_entry_to_memory(&arc, "a.txt", Some(PW)).unwrap(), body);
 }
+
+/// 끝까지 읽힌 위치의 열린 파일, 되감기 확인용
+fn opened_at_end(path: &str) -> fs::File {
+    use std::io::{Seek, SeekFrom};
+    let mut f = fs::File::open(path).unwrap();
+    f.seek(SeekFrom::End(0)).unwrap();
+    f
+}
+
+/// 경로 읽기와 열린 파일 읽기의 목록, 바이트 동일 (D3.5)
+fn same_by_file(arc: &str, pw: Option<&str>) {
+    let u = Unzip::new();
+    let by_path = u.list(arc, pw).unwrap();
+    let by_file = u.list_file(opened_at_end(arc), pw).unwrap();
+    assert!(!by_path.is_empty());
+    assert_eq!(format!("{by_path:?}"), format!("{by_file:?}"));
+    for e in by_path.iter().filter(|e| !e.is_dir) {
+        assert_eq!(
+            u.read_entry_to_memory(arc, &e.path, pw).unwrap(),
+            u.read_entry_from_file(opened_at_end(arc), &e.path, pw).unwrap(),
+            "{}",
+            e.path
+        );
+    }
+}
+
+#[test]
+fn 열린_파일로_읽어도_경로와_같다() {
+    let td = TempDir::new("by_file");
+    write(&td.join("src/a.txt"), b"hello");
+    write(&td.join("src/sub/b.bin"), &vec![7u8; 300_000]);
+    for (name, pw) in [("plain.zip", None), ("pw.zip", Some("secret"))] {
+        let arc = td.s(name);
+        let r = Unzip::new().create(&create_opts(&arc, &[td.s("src")], 5, pw), &mut |_| {}, no_cancel());
+        assert!(matches!(r, CreateResult::Done { status: "ok", .. }));
+        same_by_file(&arc, pw);
+    }
+
+    // UTF-8 표시 없는 CP949 이름
+    let old = td.s("cp949.zip");
+    let name: &[u8] = &[0xC7, 0xD1, 0xB1, 0xDB, 0xB9, 0xAE, 0xBC, 0xAD, b'.', b't', b'x', b't'];
+    fs::write(&old, store_zip(name, b"hello", 0)).unwrap();
+    same_by_file(&old, None);
+    let list = Unzip::new().list_file(opened_at_end(&old), None).unwrap();
+    assert_eq!(list[0].path, "한글문서.txt");
+
+    let u = Unzip::new();
+    let e = u.read_entry_from_file(opened_at_end(&td.s("pw.zip")), "src/a.txt", None).unwrap_err();
+    assert_eq!(e.code, "password_required");
+    let e = u.read_entry_from_file(opened_at_end(&td.s("pw.zip")), "src/a.txt", Some("nope")).unwrap_err();
+    assert_eq!(e.code, "wrong_password");
+}
+
+/// 폴백이 있어도 경로가 없으므로 거부
+#[test]
+fn 열린_파일의_깨진_zip_은_미지원이다() {
+    let td = TempDir::new("by_file_bad");
+    let arc = td.s("bad.zip");
+    let full = store_zip(b"a.txt", b"hello", 0);
+    fs::write(&arc, &full[..full.len() - 10]).unwrap();
+    let u = Unzip::with_fallback(Box::new(Unzip::new()));
+    let e = u.list_file(opened_at_end(&arc), None).unwrap_err();
+    assert_eq!(e.code, "unsupported");
+    let e = u.read_entry_from_file(opened_at_end(&arc), "a.txt", None).unwrap_err();
+    assert_eq!(e.code, "unsupported");
+}

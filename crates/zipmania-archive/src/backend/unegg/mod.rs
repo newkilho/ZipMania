@@ -15,6 +15,8 @@ pub mod reader;
 pub mod times;
 pub mod volume;
 
+use std::fs::File;
+use std::io::{Read, Seek};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -107,6 +109,21 @@ fn load(archive: &str) -> Result<Vec<u8>, ZipManiaError> {
         .map_err(|e| ZipManiaError::new("io_error", format!("아카이브를 열지 못했습니다: {e}")))
 }
 
+/// 이미 열린 파일 일괄 읽기, 분할 EGG = 나머지 볼륨을 찾을 경로가 없어 거부 (D3.5)
+fn load_file(mut file: File) -> Result<Vec<u8>, ZipManiaError> {
+    let mut data = Vec::new();
+    file.rewind()
+        .and_then(|_| file.read_to_end(&mut data))
+        .map_err(|e| ZipManiaError::new("io_error", format!("아카이브를 읽지 못했습니다: {e}")))?;
+    if egg::sniff(&data) && egg::read_head(&data)?.in_set() {
+        return Err(ZipManiaError::new(
+            "unsupported",
+            "분할된 EGG 는 열린 파일 하나로 읽을 수 없습니다.",
+        ));
+    }
+    Ok(data)
+}
+
 /// 바이트열 파싱 → 정규화 항목 목록
 fn parse_items(data: &[u8], enc: crate::names::NameEnc) -> Result<Vec<Item>, ZipManiaError> {
     if egg::sniff(data) {
@@ -193,6 +210,32 @@ fn parse_items(data: &[u8], enc: crate::names::NameEnc) -> Result<Vec<Item>, Zip
             "EGG/ALZ 아카이브가 아닙니다.",
         ))
     }
+}
+
+/// 목록, 경로/열린 파일 공용
+fn list_entries(data: &[u8], enc: crate::names::NameEnc) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
+    Ok(parse_items(data, enc)?
+        .into_iter()
+        .map(|i| ArchiveEntry {
+            path: i.path,
+            size: i.size,
+            packed_size: i.packed_size,
+            modified: i.modified,
+            is_dir: i.is_dir,
+            crc: i.crc.map(|c| format!("{c:08X}")),
+        })
+        .collect())
+}
+
+/// 항목 1개 → 메모리, 경로/열린 파일 공용
+fn read_entry(
+    data: &[u8],
+    enc: crate::names::NameEnc,
+    inner_path: &str,
+    password: Option<&str>,
+) -> Result<Vec<u8>, ZipManiaError> {
+    let items = parse_items(data, enc)?;
+    read_item(data, find_item(&items, inner_path)?, password)
 }
 
 /// 항목 1개 → 블록 단위 해제 → sink 스트리밍, 반환 = 기록 바이트, Vec 수집 금지
@@ -343,18 +386,20 @@ impl ArchiveBackend for Unegg {
 
     fn list(&self, archive: &str, _password: Option<&str>) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
         let data = load(archive)?;
-        let items = parse_items(&data, legacy_enc(archive))?;
-        Ok(items
-            .into_iter()
-            .map(|i| ArchiveEntry {
-                path: i.path,
-                size: i.size,
-                packed_size: i.packed_size,
-                modified: i.modified,
-                is_dir: i.is_dir,
-                crc: i.crc.map(|c| format!("{c:08X}")),
-            })
-            .collect())
+        list_entries(&data, legacy_enc(archive))
+    }
+
+    fn list_file(&self, file: File, _password: Option<&str>) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
+        list_entries(&load_file(file)?, crate::names::NameEnc::Cp949)
+    }
+
+    fn read_entry_from_file(
+        &self,
+        file: File,
+        inner_path: &str,
+        password: Option<&str>,
+    ) -> Result<Vec<u8>, ZipManiaError> {
+        read_entry(&load_file(file)?, crate::names::NameEnc::Cp949, inner_path, password)
     }
 
     fn extract(
@@ -402,10 +447,7 @@ impl ArchiveBackend for Unegg {
         inner_path: &str,
         password: Option<&str>,
     ) -> Result<Vec<u8>, ZipManiaError> {
-        let data = load(archive)?;
-        let items = parse_items(&data, legacy_enc(archive))?;
-        let item = find_item(&items, inner_path)?;
-        read_item(&data, item, password)
+        read_entry(&load(archive)?, legacy_enc(archive), inner_path, password)
     }
 
     /// 드래그, 더블클릭 실행용 단일 항목 추출, 디스크 경로라 크기 상한 미적용

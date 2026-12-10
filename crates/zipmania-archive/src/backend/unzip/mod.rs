@@ -79,12 +79,7 @@ impl Unzip {
 
     /// 폴백 있으면 위임, 없으면 이유를 담은 unsupported 오류
     fn fb(&self, why: &str) -> Result<&dyn ArchiveBackend, ZipManiaError> {
-        self.fallback.as_deref().ok_or_else(|| {
-            ZipManiaError::new(
-                "unsupported",
-                format!("이 ZIP 은 처리할 수 없습니다: {why}"),
-            )
-        })
+        self.fallback.as_deref().ok_or_else(|| unsupported(why))
     }
 }
 
@@ -94,10 +89,28 @@ pub enum Opened {
     Delegate(String),
 }
 
-/// 열어서 전담 가능한지 판정, 판정 지점은 여기 한 곳뿐(작업마다 판정하면 목록, 해제 결과가 갈림)
+/// 경로로 열기, 사용자가 고른 이름 인코딩 우선
 pub fn open(archive: &str) -> Result<Opened, ZipManiaError> {
     let file = File::open(archive)
         .map_err(|e| ZipManiaError::new("io_error", format!("아카이브를 열지 못했습니다: {e}")))?;
+    open_from(file, crate::names::override_for(archive))
+}
+
+/// 이미 열린 파일로 열기, 폴백은 경로가 필요하므로 위임 대상 = unsupported (D3.5)
+fn open_file(file: File) -> Result<Box<Archive>, ZipManiaError> {
+    match open_from(file, None)? {
+        Opened::Mine(a) => Ok(a),
+        Opened::Delegate(why) => Err(unsupported(&why)),
+    }
+}
+
+/// 미담당 zip 거부 오류
+fn unsupported(why: &str) -> ZipManiaError {
+    ZipManiaError::new("unsupported", format!("이 ZIP 은 처리할 수 없습니다: {why}"))
+}
+
+/// 전담 가능한지 판정, 판정 지점은 여기 한 곳뿐(작업마다 판정하면 목록, 해제 결과가 갈림)
+fn open_from(file: File, chosen: Option<crate::names::NameEnc>) -> Result<Opened, ZipManiaError> {
     let mut ar = match zip::ZipArchive::new(BufReader::new(file)) {
         Ok(a) => a,
         // 중앙 디렉터리 손상 또는 분할 볼륨 → 7z 가 로컬 헤더 스캔으로 부분 복구
@@ -120,7 +133,7 @@ pub fn open(archive: &str) -> Result<Opened, ZipManiaError> {
             return Ok(Opened::Delegate(format!("지원하지 않는 압축 방식({id})")));
         }
     }
-    let enc = crate::names::override_for(archive)
+    let enc = chosen
         .or_else(|| crate::names::detect(legacy.iter().map(|v| v.as_slice())))
         .unwrap_or_else(crate::names::fallback);
     Ok(Opened::Mine(Box::new(Archive { inner: ar, enc })))
@@ -311,6 +324,29 @@ fn index_of(ar: &mut Archive, inner_path: &str) -> Result<usize, ZipManiaError> 
     ))
 }
 
+/// 목록, 경로/열린 파일 공용
+fn list_entries(ar: &mut Archive) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
+    let mut out = Vec::with_capacity(ar.len());
+    let enc = ar.enc;
+    for i in 0..ar.len() {
+        // 목록은 해제 없이 읽힘 — 이름, 크기는 헤더에 있음
+        let f = ar.by_index_raw(i).map_err(|e| map_err(e, false))?;
+        out.push(to_entry(&f, enc));
+    }
+    Ok(out)
+}
+
+/// 항목 1개 → 메모리, 경로/열린 파일 공용
+fn read_entry(
+    ar: &mut Archive,
+    inner_path: &str,
+    password: Option<&str>,
+) -> Result<Vec<u8>, ZipManiaError> {
+    let idx = index_of(ar, inner_path)?;
+    let mut f = open_entry(ar, idx, password)?;
+    read_all(&mut f, crate::formats::MAX_MEMORY_ENTRY_BYTES)
+}
+
 fn canceled(cancel: &Arc<AtomicBool>) -> bool {
     cancel.load(Ordering::Relaxed)
 }
@@ -339,14 +375,11 @@ impl ArchiveBackend for Unzip {
             Opened::Mine(a) => a,
             Opened::Delegate(why) => return self.fb(&why)?.list(archive, password),
         };
-        let mut out = Vec::with_capacity(ar.len());
-        let enc = ar.enc;
-        for i in 0..ar.len() {
-            // 목록은 해제 없이 읽힘 — 이름, 크기는 헤더에 있음
-            let f = ar.by_index_raw(i).map_err(|e| map_err(e, false))?;
-            out.push(to_entry(&f, enc));
-        }
-        Ok(out)
+        list_entries(&mut ar)
+    }
+
+    fn list_file(&self, file: File, _password: Option<&str>) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
+        list_entries(&mut *open_file(file)?)
     }
 
     fn extract(
@@ -619,9 +652,16 @@ impl ArchiveBackend for Unzip {
                 return self.fb(&why)?.read_entry_to_memory(archive, inner_path, password)
             }
         };
-        let idx = index_of(&mut ar, inner_path)?;
-        let mut f = open_entry(&mut ar, idx, password)?;
-        read_all(&mut f, crate::formats::MAX_MEMORY_ENTRY_BYTES)
+        read_entry(&mut ar, inner_path, password)
+    }
+
+    fn read_entry_from_file(
+        &self,
+        file: File,
+        inner_path: &str,
+        password: Option<&str>,
+    ) -> Result<Vec<u8>, ZipManiaError> {
+        read_entry(&mut *open_file(file)?, inner_path, password)
     }
 
     fn extract_entry_to_file(

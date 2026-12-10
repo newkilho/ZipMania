@@ -131,6 +131,7 @@ struct State {
     anchor: Option<usize>,
     cursor: Option<usize>,
     loading: bool,
+    reload_pending: bool,
     name_enc: Option<String>,
     tree: Vec<TreeRow>,
     expanded: HashSet<String>,
@@ -452,6 +453,7 @@ fn new_state(is_main: bool) -> Shared {
         anchor: None,
         cursor: None,
         loading: false,
+        reload_pending: false,
         name_enc: None,
         tree: Vec::new(),
         expanded: HashSet::new(),
@@ -1303,7 +1305,12 @@ fn on_listed(
     encoding: Option<String>,
     result: Result<Vec<ArchiveEntry>, Fault>,
 ) {
-    shared.borrow_mut().loading = false;
+    let again = {
+        let mut st = shared.borrow_mut();
+        st.loading = false;
+        std::mem::take(&mut st.reload_pending)
+    };
+    let listed = result.is_ok();
     with_doc(shared, |doc, sh| {
         match result {
             Ok(list) => {
@@ -1362,10 +1369,21 @@ fn on_listed(
             }
         }
     });
+    if again && listed {
+        reload_entries(shared);
+    }
 }
 
-/// 편집 뒤 목록 재로드, 폴더/평면 보기 유지
+/// 편집/이름 인코딩 변경 뒤 목록 재로드, 폴더/평면 보기 유지
+/// 읽는 중의 요청 = 그 읽기가 끝난 뒤 1회 (D3.25)
 fn reload_entries(shared: &Shared) {
+    {
+        let mut st = shared.borrow_mut();
+        if st.loading {
+            st.reload_pending = true;
+            return;
+        }
+    }
     let archive = shared.borrow().archive.clone();
     if let Some(a) = archive {
         open_archive(shared, a, None);

@@ -14,6 +14,7 @@ mod engine_tests;
 pub mod unegg;
 pub mod unzip;
 
+use std::fs::File;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -286,6 +287,23 @@ pub trait ArchiveBackend: Send + Sync {
         password: Option<&str>,
     ) -> Result<Vec<u8>, ZipManiaError>;
 
+    /// 경로 없는 소비자용, 이미 열린 파일의 목록, 호출마다 새로 연 파일 1개 (D3.5)
+    fn list_file(&self, file: File, password: Option<&str>) -> Result<Vec<ArchiveEntry>, ZipManiaError> {
+        let _ = (file, password);
+        Err(unsupported_file())
+    }
+
+    /// 경로 없는 소비자용, 이미 열린 파일의 항목 1개 → 바이트, 호출마다 새로 연 파일 1개 (D3.5)
+    fn read_entry_from_file(
+        &self,
+        file: File,
+        inner_path: &str,
+        password: Option<&str>,
+    ) -> Result<Vec<u8>, ZipManiaError> {
+        let _ = (file, inner_path, password);
+        Err(unsupported_file())
+    }
+
     /// 드래그용, 단일 항목 → 파일 스트리밍 추출(메모리 전체 적재 없음), 대용량 Shell DnD 지연 렌더링
     fn extract_entry_to_file(
         &self,
@@ -445,6 +463,13 @@ impl ArchiveBackend for Unsupported {
     ) -> Result<Vec<u8>, ZipManiaError> {
         Err(unsupported_here())
     }
+}
+
+fn unsupported_file() -> ZipManiaError {
+    ZipManiaError::new(
+        "unsupported",
+        "이 형식은 열린 파일로 읽기를 지원하지 않습니다.",
+    )
 }
 
 fn unsupported_here() -> ZipManiaError {
