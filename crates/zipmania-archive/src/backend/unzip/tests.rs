@@ -1743,6 +1743,11 @@ fn same_by_file(arc: &str, pw: Option<&str>) {
             "{}",
             e.path
         );
+        // 파일로 바로 풀어도 같은 바이트
+        let out = std::path::PathBuf::from(format!("{arc}.out"));
+        u.extract_entry_from_file_to_file(opened_at_end(arc), &e.path, &out, pw).unwrap();
+        assert_eq!(u.read_entry_to_memory(arc, &e.path, pw).unwrap(), fs::read(&out).unwrap(), "{}", e.path);
+        fs::remove_file(&out).unwrap();
     }
 }
 
@@ -1784,5 +1789,7 @@ fn 열린_파일의_깨진_zip_은_미지원이다() {
     let e = u.list_file(opened_at_end(&arc), None).unwrap_err();
     assert_eq!(e.code, "unsupported");
     let e = u.read_entry_from_file(opened_at_end(&arc), "a.txt", None).unwrap_err();
+    assert_eq!(e.code, "unsupported");
+    let e = u.extract_entry_from_file_to_file(opened_at_end(&arc), "a.txt", &td.join("out.txt"), None).unwrap_err();
     assert_eq!(e.code, "unsupported");
 }

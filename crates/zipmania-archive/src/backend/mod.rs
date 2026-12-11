@@ -304,6 +304,18 @@ pub trait ArchiveBackend: Send + Sync {
         Err(unsupported_file())
     }
 
+    /// 경로 없는 소비자용, 이미 열린 파일의 항목 1개 → 파일 스트리밍 추출(메모리 전체 적재 없음), 월드뷰의 압축 안 압축 (D3.5)
+    fn extract_entry_from_file_to_file(
+        &self,
+        file: File,
+        inner_path: &str,
+        dest_file: &Path,
+        password: Option<&str>,
+    ) -> Result<(), ZipManiaError> {
+        let _ = (file, inner_path, dest_file, password);
+        Err(unsupported_file())
+    }
+
     /// 드래그용, 단일 항목 → 파일 스트리밍 추출(메모리 전체 적재 없음), 대용량 Shell DnD 지연 렌더링
     fn extract_entry_to_file(
         &self,

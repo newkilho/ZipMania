@@ -104,6 +104,32 @@ fn open_file(file: File) -> Result<Box<Archive>, ZipManiaError> {
     }
 }
 
+/// 항목 1개 → 파일, 경로로 연 것과 열린 파일로 연 것이 함께 씀
+fn entry_to_file(
+    ar: &mut Archive,
+    inner_path: &str,
+    dest_file: &Path,
+    password: Option<&str>,
+) -> Result<(), ZipManiaError> {
+    let idx = index_of(ar, inner_path)?;
+    let mut f = open_entry(ar, idx, password)?;
+    // 대상 truncate 금지, File::create 사용 시 기존 파일이 즉시 잘림
+    // 전체 해제와 같은 crate::outfile::StagedFile 로 옆에 쓰고 완료 후 이동
+    let (out, mut staged) = crate::outfile::StagedFile::create(dest_file).map_err(|e| {
+        ZipManiaError::new("io_error", format!("파일을 만들지 못했습니다: {e}"))
+    })?;
+    let mut out = std::io::BufWriter::new(out);
+    std::io::copy(&mut f, &mut out)
+        .map_err(|e| ZipManiaError::new("corrupt", format!("압축을 풀지 못했습니다: {e}")))?;
+    // flush 필수, BufWriter 는 최대 8KiB 보유 후 drop 때 기록 → 그 실패가 조용히 버려짐
+    std::io::Write::flush(&mut out)
+        .map_err(|e| ZipManiaError::new("io_error", format!("파일을 쓰지 못했습니다: {e}")))?;
+    // 핸들 닫고 이동, Windows 는 열린 파일 rename 불가
+    drop(out);
+    staged.set_mtime(entry_mtime(&f));
+    staged.commit()
+}
+
 /// 미담당 zip 거부 오류
 fn unsupported(why: &str) -> ZipManiaError {
     ZipManiaError::new("unsupported", format!("이 ZIP 은 처리할 수 없습니다: {why}"))
@@ -679,23 +705,17 @@ impl ArchiveBackend for Unzip {
                     .extract_entry_to_file(archive, inner_path, dest_file, password)
             }
         };
-        let idx = index_of(&mut ar, inner_path)?;
-        let mut f = open_entry(&mut ar, idx, password)?;
-        // 대상 truncate 금지, File::create 사용 시 기존 파일이 즉시 잘림
-        // 전체 해제와 같은 crate::outfile::StagedFile 로 옆에 쓰고 완료 후 이동
-        let (out, mut staged) = crate::outfile::StagedFile::create(dest_file).map_err(|e| {
-            ZipManiaError::new("io_error", format!("파일을 만들지 못했습니다: {e}"))
-        })?;
-        let mut out = std::io::BufWriter::new(out);
-        std::io::copy(&mut f, &mut out)
-            .map_err(|e| ZipManiaError::new("corrupt", format!("압축을 풀지 못했습니다: {e}")))?;
-        // flush 필수, BufWriter 는 최대 8KiB 보유 후 drop 때 기록 → 그 실패가 조용히 버려짐
-        std::io::Write::flush(&mut out)
-            .map_err(|e| ZipManiaError::new("io_error", format!("파일을 쓰지 못했습니다: {e}")))?;
-        // 핸들 닫고 이동, Windows 는 열린 파일 rename 불가
-        drop(out);
-        staged.set_mtime(entry_mtime(&f));
-        staged.commit()
+        entry_to_file(&mut ar, inner_path, dest_file, password)
+    }
+
+    fn extract_entry_from_file_to_file(
+        &self,
+        file: File,
+        inner_path: &str,
+        dest_file: &Path,
+        password: Option<&str>,
+    ) -> Result<(), ZipManiaError> {
+        entry_to_file(&mut *open_file(file)?, inner_path, dest_file, password)
     }
 
     fn extract_entry_to_writer(
