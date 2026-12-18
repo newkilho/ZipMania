@@ -167,6 +167,7 @@ pub(super) fn create(opts: &CreateOptions, on_progress: &mut ProgressFn<'_>, can
                 solid: true,
                 password: pw,
                 encrypt_header: pw.is_some() && opts.encrypt_names,
+                cancel: Some(cancel),
             };
             let mut w = out.w();
             kpack_format::create_7z(&mut w, &new_items(&items), &mut src, &wopt).map(drop)
@@ -189,6 +190,21 @@ fn finish(r: Result<(), KError>, mut out: Out, skipped: Vec<MissingItem>, cancel
     CreateResult::finish(skipped)
 }
 
+/// 읽는 도중에도 취소를 보는 입력, 큰 파일 하나를 담는 동안의 취소용
+struct CancelRead<'a, R> {
+    r: R,
+    cancel: &'a AtomicBool,
+}
+
+impl<R: Read> Read for CancelRead<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::other("cancelled"));
+        }
+        self.r.read(buf)
+    }
+}
+
 /// tar 쓰기, keep = 옛 tar 에서 바이트 그대로 옮길 구간(원본, 범위들)
 fn write_tar(w: &mut dyn WS, keep: &[(PathBuf, Vec<(u64, u64)>)], items: &[InputItem], src: &mut Src<'_>) -> Result<(), KError> {
     let mut bw = BufWriter::with_capacity(1 << 20, w);
@@ -196,7 +212,7 @@ fn write_tar(w: &mut dyn WS, keep: &[(PathBuf, Vec<(u64, u64)>)], items: &[Input
         let mut f = BufReader::new(File::open(path)?);
         for &(a, b) in spans {
             f.seek(SeekFrom::Start(a))?;
-            let n = io::copy(&mut f.by_ref().take(b - a), &mut bw)?;
+            let n = io::copy(&mut CancelRead { r: f.by_ref().take(b - a), cancel: src.cancel }, &mut bw)?;
             if n != b - a {
                 return Err(KError::Truncated);
             }
@@ -216,7 +232,7 @@ fn write_tar(w: &mut dyn WS, keep: &[(PathBuf, Vec<(u64, u64)>)], items: &[Input
             continue;
         }
         let mut f = match src.open(i) {
-            Ok(f) => f,
+            Ok(r) => CancelRead { r, cancel: src.cancel },
             Err(e) => {
                 src.skipped(i, e);
                 continue;
@@ -270,7 +286,7 @@ pub(super) fn edit(opts: &EditOptions, on_progress: &mut ProgressFn<'_>, cancel:
             Err(e) => return CreateResult::Failed(super::arch::open_err(e, password)),
         };
         let remove: Vec<bool> = sz.entries().iter().map(|e| removed(e.name.replace('\\', "/").trim_end_matches('/'), &removes, &new_names)).collect();
-        let wopt = SzWriteOptions { level: 5, solid: true, password, encrypt_header: sz.header_encrypted() && password.is_some(), ..SzWriteOptions::default() };
+        let wopt = SzWriteOptions { level: 5, solid: true, password, encrypt_header: sz.header_encrypted() && password.is_some(), cancel: Some(cancel), ..SzWriteOptions::default() };
         let ed = SzEdit { old: &sz, remove: &remove, password };
         let mut w = out.w();
         kpack_format::edit_7z(&mut old, &ed, &mut w, &new_items(&items), &mut src, &wopt).map(drop)
