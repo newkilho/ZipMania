@@ -468,6 +468,7 @@ pub fn primary_work_area() -> (i32, i32) {
 
 /// 설정 저장 → 모든 창에 통지
 pub fn broadcast_settings(s: &Settings) {
+    crate::priority::set_enabled(s.low_priority);
     for w in all() {
         w.handler.settings_changed(&w, s);
     }

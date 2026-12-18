@@ -323,15 +323,17 @@ pub fn progress_emitter(hwnd: isize, job_id: String) -> impl FnMut(zipmania_arch
 /// 정상 경로는 release 를 손으로 부른다(결과 통지 전에)
 pub struct JobGuard {
     id: String,
+    low: std::cell::Cell<Option<crate::priority::Guard>>,
 }
 
 impl JobGuard {
     pub fn new(id: String) -> Self {
-        JobGuard { id }
+        JobGuard { id, low: std::cell::Cell::new(Some(crate::priority::begin())) }
     }
 
     /// 정상 마감, 결과 통지 전에 호출
     pub fn release(&self) {
+        drop(self.low.take());
         JOBS.finish(&self.id);
     }
 }

@@ -112,6 +112,7 @@ struct State {
     each_mode: bool,
     auto_close: bool,
     open_after: bool,
+    low_priority: bool,
     // 배치
     batch: Vec<CompressBatchItem>,
     batch_index: usize,
@@ -282,6 +283,7 @@ pub fn open(launch: CompressLaunch, owner: Option<HWND>) -> HWND {
         each_mode: false,
         auto_close: s.compress_auto_close,
         open_after: s.compress_open_folder,
+        low_priority: s.low_priority,
         batch: Vec::new(),
         batch_index: 0,
         batch_issue: false,
@@ -510,6 +512,10 @@ impl wnd::Handler for Handler {
 
     fn settings_changed(&self, win: &Window, s: &settings::Settings) {
         ui::apply_theme(&win.view, &ui::COMPRESS, ui::theme(&s.theme));
+        self.state.borrow_mut().low_priority = s.low_priority;
+        for id in ["low-form", "low-job"] {
+            dom::set_checked(win.view.document(), id, s.low_priority);
+        }
     }
 
     fn files_dropped(&self, _win: &Window, paths: Vec<String>) {
@@ -811,6 +817,9 @@ fn sync_form(doc: &Document<'_>, st: &State) {
     }
     if let Some(c) = el("after-open") {
         c.set_checked(st.open_after);
+    }
+    for id in ["low-form", "low-job"] {
+        dom::set_checked(*doc, id, st.low_priority);
     }
     let can_start = st.can_run() && !st.busy();
     if let Some(b) = el("btn-start") {
@@ -1336,6 +1345,18 @@ fn persist_after_options(shared: &Shared) {
     }
 }
 
+/// 낮은 우선순위를 설정에 저장, 도는 작업에는 broadcast_settings 가 바로 적용
+fn persist_low_priority(on: bool) {
+    let (mut s, trusted) = settings::load_checked();
+    if !trusted {
+        return;
+    }
+    s.low_priority = on;
+    if settings::save(&s).is_ok() {
+        wnd::broadcast_settings(&s);
+    }
+}
+
 // ── 리스너 ────────────────────────────────────────────────
 
 fn row_index_of(target: Element<'_>) -> Option<usize> {
@@ -1514,6 +1535,11 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             sh.borrow_mut().each_mode = ev.target().is_checked();
             sync_form(&doc, &sh.borrow());
         });
+    }
+    for id in ["low-form", "low-job"] {
+        if let Some(c) = el(id) {
+            c.on("change", move |ev| persist_low_priority(ev.target().is_checked()));
+        }
     }
     if let Some(c) = el("after-close") {
         let sh = shared.clone();

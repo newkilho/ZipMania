@@ -6,7 +6,7 @@
 /// 연결 대상 확장자 정본, 환경설정 목록(screens/settings.rs 가 직접 읽음) + 설치 시 기본값
 /// READ_EXTS 와 다른 목록
 pub const DEFAULT_ASSOC_EXTS: &[&str] =
-    &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "egg", "alz", "cbz"];
+    &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "egg", "alz"];
 
 #[cfg(windows)]
 /// 확장자 → ProgID(ZipMania.zip)
@@ -563,9 +563,16 @@ mod imp {
 
 // ── 공개 API ─────────────────────────────────────────────────────────────────
 
+/// 설정 목록 → 연결 대상만, 목록에서 뺀 확장자(1.2.1 이하의 cbz)가 옛 설정에 남아도 다시 등록하지 않고 해제 (D3.40)
+#[cfg(windows)]
+fn known(wanted: &[String]) -> Vec<String> {
+    wanted.iter().filter(|e| DEFAULT_ASSOC_EXTS.contains(&e.as_str())).cloned().collect()
+}
+
 /// 설정 목록에 맞춰 등록 동기화, 목록에 있으면 등록, 우리 것인데 없으면 해제, lang = 표시 이름 언어
 #[cfg(windows)]
 pub fn sync(wanted: &[String], lang: &str) -> std::io::Result<()> {
+    let wanted = known(wanted);
     let current = imp::registered_exts();
     let mut changed = false;
 
@@ -575,7 +582,7 @@ pub fn sync(wanted: &[String], lang: &str) -> std::io::Result<()> {
             changed = true;
         }
     }
-    for ext in wanted {
+    for ext in &wanted {
         // 등록 상태에도 재기록 — 포터블 이동 시 exe 경로 변동
         imp::register(ext, lang)?;
         changed = true;
@@ -629,6 +636,14 @@ mod tests {
                 "{ext} 는 READ_EXTS 에 없다 — 연결해도 열지 못한다"
             );
         }
+    }
+
+    /// 옛 설정에 남은 cbz 는 등록하지 않는다, 열기 지원은 그대로
+    #[test]
+    fn 목록에서_뺀_확장자는_등록하지_않는다() {
+        let old: Vec<String> = ["zip", "cbz", "7z"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(super::known(&old), ["zip", "7z"]);
+        assert!(zipmania_archive::READ_EXTS.contains(&"cbz"));
     }
 
     #[test]
@@ -802,6 +817,10 @@ mod iss_tests {
                 has(r"Software\Classes\Applications\ZipMania.exe\SupportedTypes", &format!(".{ext}"), "\"\""),
                 "{ext} SupportedTypes 누락"
             );
+        }
+        // 1.2.1 이하가 쓴 cbz 는 쓰지 않고 지운다
+        for l in ISS.lines().filter(|l| l.starts_with("Root:") && l.contains("cbz")) {
+            assert!(l.contains("ValueType: none") && (l.contains("Flags: deletekey") || l.contains("Flags: deletevalue")), "{l}");
         }
     }
 }

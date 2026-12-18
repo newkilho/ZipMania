@@ -104,6 +104,7 @@
 
         <div class="p2-checks">
           <label class="check" title="{{compress.eachNameTitle}}"><input type="checkbox" id="each-mode"> {{compress.eachName}}</label>
+          <!--@win--><label class="check"><input type="checkbox" id="low-form"> {{settings.lowPriority}}</label><!--@/win-->
         </div>
       </div>
     </div>
@@ -123,6 +124,7 @@
   <!--@slot options-->
   <label class="check sm"><input type="checkbox" id="after-close"> {{common.closeWindow}}</label>
   <label class="check sm"><input type="checkbox" id="after-open"> {{common.openFolder}}</label>
+  <!--@win--><label class="check sm"><input type="checkbox" id="low-job"> {{settings.lowPriority}}</label><!--@/win-->
   <!--@endslot-->
   <!--@slot actions-->
   <button class="btn" hidden id="btn-job-cancel">{{common.cancel}}</button>

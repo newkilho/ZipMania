@@ -31,6 +31,7 @@ mod models;
 mod msix;
 mod ops;
 mod paths;
+mod priority;
 mod progress;
 mod screens;
 mod settings;

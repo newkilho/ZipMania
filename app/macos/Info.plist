@@ -38,7 +38,6 @@
         <string>org.tukaani.xz-archive</string>
         <string>net.kilho.zipmania.egg</string>
         <string>net.kilho.zipmania.alz</string>
-        <string>net.kilho.zipmania.cbz</string>
       </array>
     </dict>
     <dict>
@@ -82,6 +81,7 @@
         <string>net.kilho.zipmania.chm</string>
         <string>net.kilho.zipmania.nsis</string>
         <string>net.kilho.zipmania.001</string>
+        <string>net.kilho.zipmania.cbz</string>
         <string>net.kilho.zipmania.cbr</string>
         <string>net.kilho.zipmania.cb7</string>
       </array>

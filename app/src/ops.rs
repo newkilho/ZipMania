@@ -149,6 +149,7 @@ pub fn extract_for_drag(
     let job_id = JOBS.next_id();
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (id, flag) = (job_id.clone(), cancel.clone());
+    let low = crate::priority::begin();
     std::thread::spawn(move || {
         let router = Router::new();
         let mut on_progress = jobs::progress_emitter(hwnd, id.clone());
@@ -165,6 +166,7 @@ pub fn extract_for_drag(
             }
             Err(_) => JobEvent::Error(JobErrorEvent { job_id: id.clone(), code: "engine_error".into(), message: String::new() }),
         };
+        drop(low);
         jobs::post(hwnd, ev);
     });
     Ok((job_id, cancel))
@@ -247,6 +249,7 @@ fn create_event(job_id: &str, result: CreateResult) -> JobEvent {
 /// 압축 후 검사, 콘솔 -testdst 와 같은 backend.test, 작업 등록 없음(쓰기 없음), 결과는 JobEvent::Verified
 /// 분할 세트 = name.7z 없음, name.7z.001 부터
 pub fn verify_archive(hwnd: isize, archive: String, password: Option<String>) {
+    let low = crate::priority::begin();
     std::thread::spawn(move || {
         let target = {
             let p = std::path::Path::new(&archive);
@@ -261,6 +264,7 @@ pub fn verify_archive(hwnd: isize, archive: String, password: Option<String>) {
             .test(&target, password.as_deref())
             .err()
             .map(|e| (e.code, e.message));
+        drop(low);
         jobs::post(hwnd, JobEvent::Verified { archive, error });
     });
 }

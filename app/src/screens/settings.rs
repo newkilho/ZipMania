@@ -30,6 +30,7 @@ struct State {
     extract_delete_after: bool,
     extract_auto_close: bool,
     extract_open_folder: bool,
+    low_priority: bool,
     shell_integration: bool,
     shell_menu_cascade: bool,
     file_assoc: HashSet<String>,
@@ -66,6 +67,7 @@ pub fn open(owner: Option<HWND>) -> HWND {
         extract_delete_after: false,
         extract_auto_close: false,
         extract_open_folder: false,
+        low_priority: false,
         shell_integration: false,
         shell_menu_cascade: false,
         file_assoc: HashSet::new(),
@@ -145,6 +147,9 @@ impl wnd::Handler for Handler {
             self.state.borrow_mut().theme = s.theme.clone();
             ui::apply_theme(&win.view, &ui::SETTINGS, ui::theme(&s.theme));
         }
+        // 압축 창에서도 바뀐다, 옛 값으로 되저장 금지
+        self.state.borrow_mut().low_priority = s.low_priority;
+        dom::set_checked(win.view.document(), "low-priority", s.low_priority);
     }
 }
 
@@ -155,6 +160,7 @@ fn apply_settings(st: &mut State, s: &Settings) {
     st.extract_delete_after = s.extract_delete_after;
     st.extract_auto_close = s.extract_auto_close;
     st.extract_open_folder = s.extract_open_folder;
+    st.low_priority = s.low_priority;
     st.shell_integration = s.shell_integration;
     st.shell_menu_cascade = s.shell_menu_cascade;
     // 저장 값에 목록 밖 확장자가 섞여도 화면에는 아는 것만
@@ -184,31 +190,11 @@ fn html(st: &State) -> String {
         ));
     }
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
-    let src = platform_blocks(ui::SETTINGS.html)
+    let src = ui::platform_blocks(ui::SETTINGS.html)
         .replace("<!--@lang-options-->", &langs)
         .replace("<!--@assoc-rows-->", &rows)
         .replace("<!--@version-->", &format!("{} ({arch})", env!("CARGO_PKG_VERSION")));
     zipmania_i18n::fill(&src, &st.lang).replace("<!--@notices-->", &notices_html())
-}
-
-/// Windows 전용 블록(<!--@win--> ~ <!--@/win-->), Windows = 표시만 제거, macOS = 블록째 제거(탐색기 메뉴, 파일 연결) (D3.22)
-fn platform_blocks(src: &str) -> String {
-    const OPEN: &str = "<!--@win-->";
-    const CLOSE: &str = "<!--@/win-->";
-    if cfg!(windows) {
-        return src.replace(OPEN, "").replace(CLOSE, "");
-    }
-    let mut out = String::new();
-    let mut rest = src;
-    while let Some(i) = rest.find(OPEN) {
-        out.push_str(&rest[..i]);
-        rest = match rest[i..].find(CLOSE) {
-            Some(j) => &rest[i + j + CLOSE.len()..],
-            None => "",
-        };
-    }
-    out.push_str(rest);
-    out
 }
 
 /// 고지 원문 → pre 본문, 탭 → 공백 4칸, HTML 이스케이프
@@ -254,6 +240,7 @@ fn sync_dom(doc: &Document<'_>, st: &State) {
     dom::set_checked(*doc, "x-delete", st.extract_delete_after);
     dom::set_checked(*doc, "x-open", st.extract_open_folder);
     dom::set_checked(*doc, "x-close", st.extract_auto_close);
+    dom::set_checked(*doc, "low-priority", st.low_priority);
     dom::set_checked(*doc, "shell-menu", st.shell_integration);
     // 우클릭 메뉴 모양 = 레거시 메뉴(IContextMenu)만, 통합이 꺼져 있으면 비활성 (D3.23)
     if let Some(sel) = doc.get_element_by_id("shell-menu-style") {
@@ -350,6 +337,7 @@ fn persist(doc: &Document<'_>, shared: &Shared) {
             s.extract_delete_after = st.extract_delete_after;
             s.extract_auto_close = st.extract_auto_close;
             s.extract_open_folder = st.extract_open_folder;
+            s.low_priority = st.low_priority;
             s.shell_integration = st.shell_integration;
             s.shell_menu_cascade = st.shell_menu_cascade;
             // 순서를 목록 순으로 고정, 집합 순서로 파일이 매번 달라 보이는 것 방지
@@ -532,6 +520,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
         ("x-delete", 1),
         ("x-open", 2),
         ("x-close", 3),
+        ("low-priority", 4),
     ] {
         if let Some(cb) = doc.get_element_by_id(id) {
             let sh = shared.clone();
@@ -543,7 +532,8 @@ fn wire(doc: Document<'_>, shared: &Shared) {
                         0 => st.extract_create_subfolder = on,
                         1 => st.extract_delete_after = on,
                         2 => st.extract_open_folder = on,
-                        _ => st.extract_auto_close = on,
+                        3 => st.extract_auto_close = on,
+                        _ => st.low_priority = on,
                     }
                 }
                 persist(&doc, &sh);

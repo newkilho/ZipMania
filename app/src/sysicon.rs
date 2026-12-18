@@ -24,7 +24,7 @@ pub fn icon_png(ext: &str, is_dir: bool) -> Option<Vec<u8>> {
     } else {
         FILE_ATTRIBUTE_NORMAL
     };
-    shell_icon(&dummy, attrs, true)
+    on_shell_thread(|| shell_icon(&dummy, attrs, true))
 }
 
 /// 실제 경로 → 16x16 시스템 아이콘 PNG, 특수 폴더(바탕 화면, 다운로드 등)의 고유 아이콘 반영
@@ -32,12 +32,37 @@ pub fn icon_png(ext: &str, is_dir: bool) -> Option<Vec<u8>> {
 pub fn path_icon_png(path: &str) -> Option<Vec<u8>> {
     use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 
-    shell_icon(path, FILE_ATTRIBUTE_NORMAL, false)
+    on_shell_thread(|| shell_icon(path, FILE_ATTRIBUTE_NORMAL, false))
+}
+
+/// 셸 호출은 자기 COM 을 가진 스레드에서, 부른 쪽은 메시지를 돌리지 않고 대기
+/// UI 스레드에서 직접 호출 금지 — 셸이 메시지를 돌려 창 처리 함수가 재진입 (D3.40)
+#[cfg(windows)]
+fn on_shell_thread<T: Send>(f: impl FnOnce() -> Option<T> + Send) -> Option<T> {
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let com_owned = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+            let r = f();
+            if com_owned {
+                unsafe { CoUninitialize() };
+            }
+            r
+        })
+        .join()
+        .ok()
+        .flatten()
+    })
 }
 
 /// 실제 경로 → 셸 표시 이름, 드라이브 = 로컬 디스크 (C:) 같은 탐색기 표기, 실패 = None
 #[cfg(windows)]
 pub fn display_name(path: &str) -> Option<String> {
+    on_shell_thread(|| shell_display_name(path))
+}
+
+#[cfg(windows)]
+fn shell_display_name(path: &str) -> Option<String> {
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
     use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_DISPLAYNAME};
@@ -81,15 +106,10 @@ fn shell_icon(
 
     // 동시 접근 경합 방지, 잠금 오염돼도 그대로 진행
     let _guard = ICON_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::{
         SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGFI_USEFILEATTRIBUTES,
     };
     use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
-
-    // SHGetFileInfoW 는 호출 스레드에 COM 초기화 필요, 이 함수가 초기화한 경우에만 해제
-    let com_hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let com_owned = com_hr.is_ok();
 
     // 널 종료 UTF-16 문자열
     let wide: Vec<u16> = spec.encode_utf16().chain(std::iter::once(0)).collect();
@@ -101,7 +121,7 @@ fn shell_icon(
     }
 
     // SHGetFileInfoW 로 작은(16x16) 아이콘 핸들을 얻는다
-    let result = unsafe {
+    unsafe {
         let ret = SHGetFileInfoW(
             PCWSTR(wide.as_ptr()),
             attrs,
@@ -117,12 +137,7 @@ fn shell_icon(
             let _ = DestroyIcon(info.hIcon);
             png
         }
-    };
-
-    if com_owned {
-        unsafe { CoUninitialize() };
     }
-    result
 }
 
 /// HICON → RGBA8 PNG, GDI 객체(hbmColor/hbmMask) 해제 필수
@@ -403,5 +418,58 @@ mod tests {
         // 확장자 부재 시에도 기본 파일 아이콘 PNG 획득 필요
         let png = icon_png("", false).expect("확장자 없는 파일 아이콘 실패");
         assert!(png.starts_with(PNG_SIG));
+    }
+
+    /// 셸이 메시지를 돌려도 부른 스레드의 창 처리 함수는 돌지 않음, 돌면 그리던 화면 상태를 다시 빌려 패닉 (D3.40)
+    #[test]
+    fn 셸_호출_중에_창_메시지가_끼어들지_않는다() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use windows::core::w;
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, PeekMessageW, SendNotifyMessageW, SetWindowLongPtrW, GWLP_WNDPROC, MSG,
+            PM_NOREMOVE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
+        };
+        static HITS: AtomicUsize = AtomicUsize::new(0);
+        extern "system" fn count(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            if m == WM_APP {
+                HITS.fetch_add(1, Ordering::SeqCst);
+            }
+            unsafe { DefWindowProcW(h, m, w, l) }
+        }
+        // COM 호출을 기다리는 셸 흉내
+        let pump = || {
+            let end = std::time::Instant::now() + std::time::Duration::from_millis(200);
+            while std::time::Instant::now() < end {
+                let _ = unsafe { PeekMessageW(&mut MSG::default(), None, 0, 0, PM_NOREMOVE) };
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            Some(())
+        };
+        unsafe {
+            let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 10, 10, None, None, None, None).unwrap();
+            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, count as *const () as isize);
+            let raw = hwnd.0 as isize;
+            let stop = AtomicBool::new(false);
+            let (shell, direct) = std::thread::scope(|s| {
+                s.spawn(|| {
+                    while !stop.load(Ordering::SeqCst) {
+                        let _ = SendNotifyMessageW(HWND(raw as _), WM_APP, WPARAM(0), LPARAM(0));
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                });
+                let ran = on_shell_thread(pump);
+                let shell = HITS.load(Ordering::SeqCst);
+                // 대조, 같은 일을 직접 부르면 끼어든다
+                pump();
+                let direct = HITS.load(Ordering::SeqCst);
+                stop.store(true, Ordering::SeqCst);
+                assert!(ran.is_some());
+                (shell, direct)
+            });
+            let _ = DestroyWindow(hwnd);
+            assert_eq!(shell, 0, "셸 호출 중에 창 처리 함수가 {shell}번 돌았다");
+            assert!(direct > 0, "시험이 메시지를 만들지 못했다");
+        }
     }
 }

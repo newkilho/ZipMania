@@ -166,7 +166,8 @@
 
 .job-view .opts {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 6px 14px;
 }
 
 .job-view .check.sm {

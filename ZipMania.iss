@@ -153,9 +153,6 @@ Root: "HKLM"; Subkey: "Software\Classes\ZipMania.egg\shell\open\command"; ValueT
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.alz"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,ALZ}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.alz\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40003"
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.alz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.cbz"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,CBZ}"; Flags: uninsdeletekey
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.cbz\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40017"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.cbz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{cm:MyAppName}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".zip"; ValueData: ""
@@ -168,7 +165,6 @@ Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".xz"; ValueData: ""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".egg"; ValueData: ""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".alz"; ValueData: ""
-Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".cbz"; ValueData: ""
 Root: "HKLM"; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "ZipMania"; ValueData: "Software\ZipMania\Capabilities"; Flags: uninsdeletevalue
 Root: "HKLM"; Subkey: "Software\ZipMania"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\ZipMania\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{cm:MyAppName}"
@@ -184,7 +180,10 @@ Root: "HKLM"; Subkey: "Software\ZipMania\Capabilities\FileAssociations"; ValueTy
 Root: "HKLM"; Subkey: "Software\ZipMania\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xz"; ValueData: "ZipMania.xz"
 Root: "HKLM"; Subkey: "Software\ZipMania\Capabilities\FileAssociations"; ValueType: string; ValueName: ".egg"; ValueData: "ZipMania.egg"
 Root: "HKLM"; Subkey: "Software\ZipMania\Capabilities\FileAssociations"; ValueType: string; ValueName: ".alz"; ValueData: "ZipMania.alz"
-Root: "HKLM"; Subkey: "Software\ZipMania\Capabilities\FileAssociations"; ValueType: string; ValueName: ".cbz"; ValueData: "ZipMania.cbz"
+; cbz 연결은 1.2.2 에서 뺌 - 1.2.1 이하가 써 둔 등록 정리
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.cbz"; ValueType: none; Flags: deletekey
+Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: none; ValueName: ".cbz"; Flags: deletevalue
+Root: "HKLM"; Subkey: "Software\ZipMania\Capabilities\FileAssociations"; ValueType: none; ValueName: ".cbz"; Flags: deletevalue
 Root: "HKLM"; Subkey: "Software\Classes\*\ShellEx\ContextMenuHandlers\ZipMania"; ValueType: string; ValueName: ""; ValueData: "{{02BEA257-B0A9-4B99-9A99-F3F61885D771}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\Directory\ShellEx\ContextMenuHandlers\ZipMania"; ValueType: string; ValueName: ""; ValueData: "{{02BEA257-B0A9-4B99-9A99-F3F61885D771}"; Flags: uninsdeletekey
 

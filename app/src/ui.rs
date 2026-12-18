@@ -110,7 +110,7 @@ pub fn doc_rtl(doc: &kilhoui::Document<'_>) -> bool {
 /// 화면 HTML 조립: 화면의 <!--@slot 이름--> … <!--@endslot--> 을 떼어 조각의 <!--@slot:이름--> 에 넣고
 /// <!--@part:이름--> 자리에 조각을 끼운 뒤 {{키}} 를 채운다, 문자열 단계라 DOM 은 하나
 pub fn html(screen: &Screen, lang: &str) -> String {
-    let mut src = screen.html.to_string();
+    let mut src = platform_blocks(screen.html);
     let mut slots: Vec<(String, String)> = Vec::new();
     while let Some(i) = src.find("<!--@slot ") {
         let Some(name_end) = src[i..].find("-->") else { break };
@@ -159,6 +159,26 @@ pub fn register_images(view: &View) {
     if let Some(png) = crate::sysicon::icon_png("", true) {
         let _ = doc.set_image("sys-folder.png", &png);
     }
+}
+
+/// Windows 전용 블록(<!--@win--> ~ <!--@/win-->), Windows = 표시만 제거, macOS = 블록째 제거(탐색기 메뉴, 파일 연결, 낮은 우선순위) (D3.22)
+pub fn platform_blocks(src: &str) -> String {
+    const OPEN: &str = "<!--@win-->";
+    const CLOSE: &str = "<!--@/win-->";
+    if cfg!(windows) {
+        return src.replace(OPEN, "").replace(CLOSE, "");
+    }
+    let mut out = String::new();
+    let mut rest = src;
+    while let Some(i) = rest.find(OPEN) {
+        out.push_str(&rest[..i]);
+        rest = match rest[i..].find(CLOSE) {
+            Some(j) => &rest[i + j + CLOSE.len()..],
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    out
 }
 
 #[cfg(test)]
@@ -282,7 +302,7 @@ mod tests {
             item.append_child(name).unwrap();
             rows.append_child(item).unwrap();
         }
-        ["output", "format", "volume", "verify-after", "level", "each-mode", "btn-start"]
+        ["output", "format", "volume", "verify-after", "level", "each-mode", "low-form", "btn-start"]
             .iter()
             .map(|id| {
                 let r = by_id(&v, id).bounding_rect();
