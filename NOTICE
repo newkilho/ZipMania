@@ -18,7 +18,11 @@ different name and icon.
 
 Third-party components
 ----------------------
-This product bundles and links to software from other authors, including
-7-Zip (7z.dll), which is licensed under the GNU Lesser General Public
-License. See THIRD-PARTY-NOTICES.txt for the complete list, the applicable
-license texts, and the additional unRAR restriction.
+This product includes software from other authors, including the public
+domain LZMA SDK by Igor Pavlov. See THIRD-PARTY-NOTICES.txt for the complete
+list and the applicable license texts.
+
+ZipMania does not ship or use 7z.dll. This source repository contains the
+7-Zip command-line program (app/binaries/7z.exe), used only by the tests. It
+is Copyright (C) Igor Pavlov, is licensed under the GNU Lesser General Public
+License, and is not part of the released product. See https://www.7-zip.org/ .
