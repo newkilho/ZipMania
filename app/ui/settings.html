@@ -50,18 +50,15 @@
           </select>
         </div>
         <!--@win-->
-        <div class="row">
-          <span class="label">{{settings.shellMenuStyle}}</span>
-          <select id="shell-menu-style">
-            <option value="flat">{{settings.shellMenuFlat}}</option>
-            <option value="cascade">{{settings.shellMenuCascade}}</option>
-          </select>
-        </div>
         <div class="item">
-          <label class="row">
-            <span class="label">{{settings.shellMenuEnable}}</span>
-            <input type="checkbox" id="shell-menu">
-          </label>
+          <div class="row">
+            <span class="label">{{settings.shellMenu}}</span>
+            <select id="shell-menu">
+              <option value="off">{{settings.shellMenuOff}}</option>
+              <option value="flat">{{settings.shellMenuFlat}}</option>
+              <option value="cascade">{{settings.shellMenuCascade}}</option>
+            </select>
+          </div>
           <p class="muted hint">{{settings.shellMenuHint}}</p>
         </div>
         <!--@/win-->

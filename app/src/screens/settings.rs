@@ -234,6 +234,23 @@ fn t(st: &State, key: &'static str) -> &'static str {
     zipmania_i18n::text(key, &st.lang)
 }
 
+/// 우클릭 메뉴 선택 값, 평면/계단 = 레거시 메뉴(IContextMenu)만 (D3.23)
+fn shell_menu_value(on: bool, cascade: bool) -> &'static str {
+    match (on, cascade) {
+        (false, _) => "off",
+        (true, false) => "flat",
+        (true, true) => "cascade",
+    }
+}
+
+/// 선택 값 → (사용, 계단형), 사용 안 함 = 모양은 이전 값 유지
+fn parse_shell_menu(value: &str, cascade: bool) -> (bool, bool) {
+    match value {
+        "off" => (false, cascade),
+        v => (true, v == "cascade"),
+    }
+}
+
 /// 상태 → DOM(체크, 선택, 뱃지, 안내), 값이 바뀔 때마다
 fn sync_dom(doc: &Document<'_>, st: &State) {
     dom::set_checked(*doc, "x-subfolder", st.extract_create_subfolder);
@@ -241,11 +258,8 @@ fn sync_dom(doc: &Document<'_>, st: &State) {
     dom::set_checked(*doc, "x-open", st.extract_open_folder);
     dom::set_checked(*doc, "x-close", st.extract_auto_close);
     dom::set_checked(*doc, "low-priority", st.low_priority);
-    dom::set_checked(*doc, "shell-menu", st.shell_integration);
-    // 우클릭 메뉴 모양 = 레거시 메뉴(IContextMenu)만, 통합이 꺼져 있으면 비활성 (D3.23)
-    if let Some(sel) = doc.get_element_by_id("shell-menu-style") {
-        let _ = sel.set_value(if st.shell_menu_cascade { "cascade" } else { "flat" });
-        sel.set_disabled(!st.shell_integration);
+    if let Some(sel) = doc.get_element_by_id("shell-menu") {
+        let _ = sel.set_value(shell_menu_value(st.shell_integration, st.shell_menu_cascade));
     }
     dom::set_checked(*doc, "assoc-all", st.file_assoc.len() == DEFAULT_ASSOC_EXTS.len());
     if let Some(sel) = doc.get_element_by_id("language") {
@@ -540,23 +554,20 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             });
         }
     }
-    // 탐색기 통합 = 저장 + 레지스트리 반영
-    if let Some(cb) = doc.get_element_by_id("shell-menu") {
-        let sh = shared.clone();
-        cb.on("change", move |ev| {
-            let on = ev.target().is_checked();
-            sh.borrow_mut().shell_integration = on;
-            persist(&doc, &sh);
-            sync_shell(&doc, on);
-            sync_dom(&doc, &sh.borrow());
-        });
-    }
-    // 우클릭 메뉴 모양, 셸 확장 DLL 이 메뉴를 열 때마다 ZipMania.toml 에서 읽음
-    if let Some(sel) = doc.get_element_by_id("shell-menu-style") {
+    // 우클릭 메뉴 = 저장 + 사용 여부가 바뀌면 레지스트리 반영, 모양은 셸 확장 DLL 이 메뉴를 열 때마다 ZipMania.toml 에서 읽음
+    if let Some(sel) = doc.get_element_by_id("shell-menu") {
         let sh = shared.clone();
         sel.on("change", move |ev| {
-            sh.borrow_mut().shell_menu_cascade = ev.target().value() == "cascade";
+            let (was, on) = {
+                let mut st = sh.borrow_mut();
+                let was = st.shell_integration;
+                (st.shell_integration, st.shell_menu_cascade) = parse_shell_menu(&ev.target().value(), st.shell_menu_cascade);
+                (was, st.shell_integration)
+            };
             persist(&doc, &sh);
+            if was != on {
+                sync_shell(&doc, on);
+            }
         });
     }
     // 파일 연결
@@ -623,5 +634,24 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             rerender(&sh);
             refresh_assoc_status(&sh);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 우클릭_메뉴_선택은_설정_둘과_맞는다() {
+        for (on, cascade, value) in [(true, false, "flat"), (true, true, "cascade"), (false, false, "off"), (false, true, "off")] {
+            assert_eq!(shell_menu_value(on, cascade), value);
+            assert_eq!(parse_shell_menu(value, cascade), (on, cascade));
+        }
+        // 화면의 선택지 = 위의 세 값
+        let html = include_str!("../../ui/settings.html");
+        let sel = html.split("id=\"shell-menu\"").nth(1).unwrap().split("</select>").next().unwrap();
+        for v in ["off", "flat", "cascade"] {
+            assert!(sel.contains(&format!("value=\"{v}\"")), "{v} 선택지가 없다");
+        }
     }
 }
