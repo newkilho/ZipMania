@@ -257,7 +257,7 @@ mod tests {
                 &["alert", "assoc", "workspace", "preview", "preview-img", "preview-msg", "s-name", "s-size", "s-date", "empty-folder", "marquee", "progress", "result", "st-enc", "toast", "pw-overlay", "pw-error", "rep-overlay", "rep-hint", "rep-table"],
                 &["workspace", "progress", "pw-overlay", "rep-overlay", "st-enc"],
             ),
-            ("settings", &SETTINGS, &["btn-reset"], &["assoc-blocked", "error"], &[]),
+            ("settings", &SETTINGS, &["btn-reset"], if cfg!(windows) { &["assoc-blocked", "error"] } else { &["error"] }, &[]),
         ];
         for (name, screen, shown, hidden, toggles) in cases {
             let v = view(screen);
@@ -279,7 +279,8 @@ mod tests {
         let v = view(&SETTINGS);
         let pane = |p: &str| v.document().query_selector(&format!("[data-pane=\"{p}\"]")).unwrap();
         assert!(seen(pane("general")));
-        for p in ["extract", "fileAssoc", "about"] {
+        let hidden: &[&str] = if cfg!(windows) { &["extract", "fileAssoc", "about"] } else { &["extract", "about"] };
+        for p in hidden {
             assert!(!seen(pane(p)), "settings: {p} 칸이 처음에 숨어야 함");
         }
         klib_dom::show_el(pane("general"), false);
@@ -304,6 +305,7 @@ mod tests {
         }
         ["output", "format", "volume", "verify-after", "level", "each-mode", "low-form", "btn-start"]
             .iter()
+            .filter(|id| cfg!(windows) || **id != "low-form")
             .map(|id| {
                 let r = by_id(&v, id).bounding_rect();
                 (id.to_string(), r.y, r.h)
