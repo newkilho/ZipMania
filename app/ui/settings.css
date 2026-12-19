@@ -4,6 +4,12 @@
 
 .settings {
   height: 100%;
+  user-select: none;
+}
+
+/* Text worth copying: version, error, notices. */
+.settings .value, .settings .error, .settings .notices {
+  user-select: text;
 }
 
 .settings .main {
