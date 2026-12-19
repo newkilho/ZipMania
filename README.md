@@ -2,12 +2,14 @@
 
 # ZipMania
 
-![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Formats](https://img.shields.io/badge/read-50%2B_formats-green)
 ![License](https://img.shields.io/badge/license-Apache_2.0-lightgrey)
 
-A Windows archive manager that opens 50+ archive formats and creates **7Z · ZIP · TAR**.
+An archive manager for Windows and macOS that opens 50+ archive formats and creates **7Z · ZIP · TAR**.
 Fast ZIP processing, built-in preview, and Explorer right-click integration.
+
+**Download:** [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 ## Features
 
@@ -16,20 +18,22 @@ Fast ZIP processing, built-in preview, and Explorer right-click integration.
 * Preview images and text without extracting
 * Extract only the files you select
 * Open an archive nested inside another archive
-* Password protection and split archives
-* Command-line compression and extraction (window or console; Total Commander and other external callers)
+* Password protection (including 7Z file name encryption) and split archives
+* Fix garbled file names in old ZIP files made in other languages (automatic detection or manual choice)
+* Command-line compression and extraction (window or console; Total Commander and other external callers; Windows)
 * Verify the archive and delete the sources after compression
 * Add/remove entries and run integrity checks
+* Run jobs at low priority (Windows)
 * Windows security scanning (AMSI)
-* Explorer right-click menu and file associations
-* Dark/light theme
-* **22 languages**
+* Explorer right-click menu (flat or cascading) and file associations; Finder services on macOS
+* 8 themes, including light and dark
+* **23 languages**
 
 ## Fast ZIP Processing
 
-A dedicated ZIP engine handles ZIP archives directly.
+A dedicated ZIP engine handles ZIP archives directly. All other formats are also handled by our own engines, so no 7z.dll is needed.
 
-| Operation                   |   vs. 7z.dll |
+| Operation                   | vs. 7-Zip (7z.dll) |
 | --------------------------- | -----------: |
 | Large-file compression      | **up to 7.6×** |
 | Many small files            | **up to 6.5×** |
@@ -37,11 +41,11 @@ A dedicated ZIP engine handles ZIP archives directly.
 
 ## Supported Formats
 
-**Read:** 7Z, ZIP, ZIPX, JAR, RAR, EGG, ALZ, TAR, GZ, BZ2, XZ, ZST, ISO, IMG, WIM, DMG, MSI, RPM, DEB, CBZ, CBR and 50+ more
+**Read:** 7Z, ZIP, ZIPX, JAR, RAR, EGG, ALZ, TAR, GZ, BZ2, XZ, ZST, ISO, IMG, WIM, DMG, MSI, RPM, DEB, CBZ, CBR and more (50+ in total)
 
 **Write:** `7z` · `zip` · `tar`
 
-## Command Line
+## Command Line (Windows)
 
 Compress, extract, list and test from the command line. Both Bandizip and 7-Zip option spellings are accepted, and there are two executables — the same split as Bandizip's `Bandizip.exe`/`bc.exe` and 7-Zip's `7zG.exe`/`7z.exe`.
 
@@ -107,10 +111,11 @@ Total Commander user command example — command `ZipMania.exe` (progress window
 ## Requirements
 
 * Windows 10 or later
+* macOS 12 or later (Intel and Apple Silicon)
 
 ## Author
 
-**Kilho.net** · [https://v2.kilho.net/zipmania](https://v2.kilho.net/zipmania)
+**Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 My very first vibe-coded project. Thoughts and suggestions are always welcome.
 

@@ -2,12 +2,14 @@
 
 # ZipMania
 
-![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Formats](https://img.shields.io/badge/read-50%2B_formats-green)
 ![License](https://img.shields.io/badge/license-Apache_2.0-lightgrey)
 
-50여 가지 압축 파일을 열고 **7Z · ZIP · TAR**로 압축하는 Windows용 압축 프로그램.
+50여 가지 압축 파일을 열고 **7Z · ZIP · TAR**로 압축하는 Windows · macOS용 압축 프로그램.
 빠른 ZIP 처리와 미리보기, 탐색기 우클릭 메뉴를 지원합니다.
+
+**내려받기:** [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 ## 기능
 
@@ -16,20 +18,22 @@
 * 이미지·텍스트를 압축 해제 없이 바로 미리보기
 * 필요한 파일만 선택해서 압축 해제
 * 압축 파일 안의 압축 파일 바로 열기
-* 암호 및 분할 압축
-* 명령줄 압축·해제(창 또는 콘솔, 토탈 커맨더 등 외부 호출)
+* 암호(7Z 파일 이름 암호화 포함) 및 분할 압축
+* 다른 언어로 만든 옛 ZIP의 깨진 파일 이름 복원(인코딩 자동 판별·직접 선택)
+* 명령줄 압축·해제(창 또는 콘솔, 토탈 커맨더 등 외부 호출, Windows)
 * 압축 후 무결성 검사·원본 삭제
 * 압축 파일 추가·삭제 및 무결성 검사
+* 낮은 우선순위로 작업(Windows)
 * Windows 보안 검사(AMSI)
-* 탐색기 우클릭 메뉴 및 파일 연결
-* 다크/라이트 테마
-* **22개 언어 지원**
+* 탐색기 우클릭 메뉴(평면형·계단형) 및 파일 연결, macOS는 Finder 서비스
+* 라이트·다크 등 8가지 테마
+* **23개 언어 지원**
 
 ## 빠른 ZIP 처리
 
-ZIP 전용 엔진을 사용해 빠르게 처리합니다.
+ZIP 전용 엔진을 사용해 빠르게 처리합니다. 나머지 형식도 자체 엔진으로 처리하며, 7z.dll 없이 동작합니다.
 
-| 작업            |   7z.dll 대비 |
+| 작업            | 7-Zip(7z.dll) 대비 |
 | ------------- | ----------: |
 | 큰 파일 압축       | **최대 7.6×** |
 | 작은 파일 여러 개 압축 | **최대 6.5×** |
@@ -41,7 +45,7 @@ ZIP 전용 엔진을 사용해 빠르게 처리합니다.
 
 **압축:** `7z` · `zip` · `tar`
 
-## 명령줄
+## 명령줄 (Windows)
 
 압축·해제·목록·검사를 명령줄로 하는 기능입니다. Bandizip 과 7-Zip 의 옵션 표기를 둘 다 받고, 실행 파일이 둘입니다 — 반디집의 `Bandizip.exe`/`bc.exe`, 7-Zip 의 `7zG.exe`/`7z.exe` 와 같은 나눔입니다.
 
@@ -107,10 +111,11 @@ zm l backup.7z.001                                                              
 ## 시스템 요구사항
 
 * Windows 10 이상
+* macOS 12 이상(Intel · Apple Silicon)
 
 ## 만든 이
 
-**Kilho.net** · [https://v2.kilho.net/zipmania](https://v2.kilho.net/zipmania)
+**Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 생애 첫 바이브 코딩으로 만든 프로그램입니다. 의견과 제안은 언제나 환영합니다.
 

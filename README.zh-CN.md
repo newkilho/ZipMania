@@ -2,12 +2,14 @@
 
 # ZipMania
 
-![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Formats](https://img.shields.io/badge/read-50%2B_formats-green)
 ![License](https://img.shields.io/badge/license-Apache_2.0-lightgrey)
 
-可打开 50 多种压缩格式，并创建 **7Z · ZIP · TAR** 的 Windows 压缩软件。
+可打开 50 多种压缩格式，并创建 **7Z · ZIP · TAR** 的 Windows · macOS 压缩软件。
 支持快速 ZIP 处理、预览以及资源管理器右键菜单。
+
+**下载：** [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 ## 功能
 
@@ -16,20 +18,22 @@
 * 无需解压即可预览图片和文本
 * 只解压所选择的文件
 * 直接打开压缩文件中的压缩文件
-* 密码保护与分卷压缩
-* 命令行压缩、解压（窗口或控制台，Total Commander 等外部调用）
+* 密码保护（包括 7Z 文件名加密）与分卷压缩
+* 修复其他语言旧 ZIP 中的乱码文件名（自动识别或手动选择编码）
+* 命令行压缩、解压（窗口或控制台，Total Commander 等外部调用，Windows）
 * 压缩后完整性检测、删除源文件
 * 添加/删除压缩文件内容及完整性检查
+* 以低优先级运行任务（Windows）
 * Windows 安全扫描（AMSI）
-* 资源管理器右键菜单与文件关联
-* 深色/浅色主题
-* **支持 22 种语言**
+* 资源管理器右键菜单（平铺或级联）与文件关联，macOS 支持 Finder 服务
+* 浅色、深色等 8 种主题
+* **支持 23 种语言**
 
 ## 快速 ZIP 处理
 
-使用 ZIP 专用引擎直接处理。
+使用 ZIP 专用引擎直接处理。其他格式也由自有引擎处理，无需 7z.dll。
 
-| 操作        |     相比 7z.dll |
+| 操作        | 相比 7-Zip（7z.dll） |
 | --------- | -----------: |
 | 大文件压缩     | **最高 7.6×** |
 | 多个小文件压缩   | **最高 6.5×** |
@@ -41,7 +45,7 @@
 
 **压缩：** `7z` · `zip` · `tar`
 
-## 命令行
+## 命令行 (Windows)
 
 通过命令行进行压缩、解压、列表和检测。同时接受 Bandizip 和 7-Zip 的选项写法,并有两个可执行文件 — 与 Bandizip 的 `Bandizip.exe`/`bc.exe`、7-Zip 的 `7zG.exe`/`7z.exe` 相同的划分。
 
@@ -107,10 +111,11 @@ Total Commander 用户命令示例 — 命令 `ZipMania.exe`(进度窗口)或 `z
 ## 系统要求
 
 * Windows 10 或更高版本
+* macOS 12 或更高版本（Intel · Apple Silicon）
 
 ## 作者
 
-**Kilho.net** · [https://v2.kilho.net/zipmania](https://v2.kilho.net/zipmania)
+**Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 这是我人生第一次用「vibe coding」做出的程序。欢迎随时提出意见和建议。
 

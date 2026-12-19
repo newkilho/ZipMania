@@ -2,12 +2,14 @@
 
 # ZipMania
 
-![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 ![Formats](https://img.shields.io/badge/read-50%2B_formats-green)
 ![License](https://img.shields.io/badge/license-Apache_2.0-lightgrey)
 
-50 種類以上の書庫を開き、**7Z · ZIP · TAR** で圧縮する Windows 用アーカイバ。
+50 種類以上の書庫を開き、**7Z · ZIP · TAR** で圧縮する Windows · macOS 用アーカイバ。
 高速な ZIP 処理とプレビュー、エクスプローラーの右クリックメニューに対応しています。
+
+**ダウンロード:** [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 ## 機能
 
@@ -16,20 +18,22 @@
 * 画像・テキストを展開せずにその場でプレビュー
 * 必要なファイルだけ選んで展開
 * 書庫の中の書庫をそのまま開く
-* パスワード付き圧縮と分割圧縮
-* コマンドライン圧縮・解凍（ウィンドウまたはコンソール、Total Commander などの外部呼び出し）
+* パスワード付き圧縮（7Z のファイル名暗号化を含む）と分割圧縮
+* 他の言語で作られた古い ZIP の文字化けしたファイル名を修正（文字コードの自動判別・手動選択）
+* コマンドライン圧縮・解凍（ウィンドウまたはコンソール、Total Commander などの外部呼び出し、Windows）
 * 圧縮後の整合性検査・元ファイル削除
 * 書庫へのファイル追加・削除と整合性チェック
+* 低い優先度での作業（Windows）
 * Windows セキュリティスキャン（AMSI）
-* エクスプローラーの右クリックメニューとファイルの関連付け
-* ダーク/ライトテーマ
-* **22 言語対応**
+* エクスプローラーの右クリックメニュー（フラット・階層）とファイルの関連付け、macOS は Finder のサービス
+* ライト・ダークなど 8 種類のテーマ
+* **23 言語対応**
 
 ## 高速な ZIP 処理
 
-ZIP 専用エンジンで高速に処理します。
+ZIP 専用エンジンで高速に処理します。その他の形式も独自エンジンで処理し、7z.dll なしで動作します。
 
-| 処理                |    7z.dll 比 |
+| 処理                | 7-Zip（7z.dll）比 |
 | ----------------- | ----------: |
 | 大きいファイルの圧縮        | **最大 7.6×** |
 | 小さいファイル多数の圧縮      | **最大 6.5×** |
@@ -41,7 +45,7 @@ ZIP 専用エンジンで高速に処理します。
 
 **圧縮:** `7z` · `zip` · `tar`
 
-## コマンドライン
+## コマンドライン (Windows)
 
 圧縮・解凍・一覧・検査をコマンドラインから行う機能です。Bandizip と 7-Zip のオプション表記を両方受け付け、実行ファイルは 2 つあります — Bandizip の `Bandizip.exe`/`bc.exe`、7-Zip の `7zG.exe`/`7z.exe` と同じ分け方です。
 
@@ -107,10 +111,11 @@ Total Commander のユーザーコマンド例 — コマンド `ZipMania.exe`(�
 ## 動作環境
 
 * Windows 10 以降
+* macOS 12 以降（Intel · Apple Silicon）
 
 ## 作者
 
-**Kilho.net** · [https://v2.kilho.net/zipmania](https://v2.kilho.net/zipmania)
+**Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)
 
 生まれて初めてのバイブコーディングで作ったプログラムです。ご意見・ご提案はいつでも歓迎します。
 
