@@ -8,6 +8,12 @@
   flex-direction: column;
   position: relative;
   overflow: hidden;
+  user-select: none;
+}
+
+/* Inputs and text worth copying: errors, job log. */
+.win input, .win .start-error, .win .job-log {
+  user-select: text;
 }
 
 .form, .job {
