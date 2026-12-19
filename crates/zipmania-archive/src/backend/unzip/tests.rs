@@ -1774,8 +1774,13 @@ fn 열린_파일로_읽어도_경로와_같다() {
     let u = Unzip::new();
     let e = u.read_entry_from_file(opened_at_end(&td.s("pw.zip")), "src/a.txt", None).unwrap_err();
     assert_eq!(e.code, "password_required");
-    let e = u.read_entry_from_file(opened_at_end(&td.s("pw.zip")), "src/a.txt", Some("nope")).unwrap_err();
-    assert_eq!(e.code, "wrong_password");
+    // ZipCrypto 확인값 = 1바이트(압축 시각) → 틀린 암호도 우연히 통과해 corrupt, 하나로 단정 금지
+    let codes: Vec<String> = ["nope", "wrong", "1234", "other-pw", "zzz", "Secret"]
+        .iter()
+        .map(|p| u.read_entry_from_file(opened_at_end(&td.s("pw.zip")), "src/a.txt", Some(p)).unwrap_err().code.to_string())
+        .collect();
+    assert!(codes.iter().all(|c| c == "wrong_password" || c == "corrupt"), "{codes:?}");
+    assert!(codes.iter().filter(|c| *c == "wrong_password").count() >= 3, "{codes:?}");
 }
 
 /// 폴백이 있어도 경로가 없으므로 거부
