@@ -122,7 +122,12 @@ kilhoui = { package = "kilhoui-pub", git = "https://github.com/newkilho/KilhoUI-
 klib-dialog = { git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1" }   # 其他 klib-* 同理
 ```
 
-压缩引擎（`kpack-*`）尚未公开，因此目前还无法构建完整的应用。
+压缩引擎请替换为 [KPack-Pub](https://github.com/newkilho/KPack-Pub)（Windows）。它使用已安装的 7-Zip 的 7z.dll 代替自有引擎，因此需要安装 7-Zip，速度也与上表不同。
+
+```toml
+kpack-format = { git = "https://github.com/newkilho/KPack-Pub", tag = "v0.1.0" }
+kpack-rar = { git = "https://github.com/newkilho/KPack-Pub", tag = "v0.1.0" }
+```
 
 ## 作者
 

@@ -122,7 +122,12 @@ kilhoui = { package = "kilhoui-pub", git = "https://github.com/newkilho/KilhoUI-
 klib-dialog = { git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1" }   # 다른 klib-* 도 같은 방식
 ```
 
-압축 엔진(`kpack-*`)은 공개되지 않아 아직 앱 전체를 빌드할 수는 없습니다.
+압축 엔진은 [KPack-Pub](https://github.com/newkilho/KPack-Pub) 로 바꿉니다(Windows). 자체 엔진 대신 설치된 7-Zip 의 7z.dll 을 쓰므로 7-Zip 이 있어야 하고, 속도는 위 표와 다릅니다.
+
+```toml
+kpack-format = { git = "https://github.com/newkilho/KPack-Pub", tag = "v0.1.0" }
+kpack-rar = { git = "https://github.com/newkilho/KPack-Pub", tag = "v0.1.0" }
+```
 
 ## 만든 이
 

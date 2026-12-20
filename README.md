@@ -122,7 +122,12 @@ kilhoui = { package = "kilhoui-pub", git = "https://github.com/newkilho/KilhoUI-
 klib-dialog = { git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1" }   # same for the other klib-*
 ```
 
-The archive engine (`kpack-*`) is not published, so the complete app cannot be built yet.
+Replace the compression engine with [KPack-Pub](https://github.com/newkilho/KPack-Pub) (Windows). It uses the `7z.dll` of an installed 7-Zip instead of the built-in engine, so 7-Zip is required and the speeds in the table above do not apply.
+
+```toml
+kpack-format = { git = "https://github.com/newkilho/KPack-Pub", tag = "v0.1.0" }
+kpack-rar = { git = "https://github.com/newkilho/KPack-Pub", tag = "v0.1.0" }
+```
 
 ## Author
 
