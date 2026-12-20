@@ -113,6 +113,17 @@ Total Commander のユーザーコマンド例 — コマンド `ZipMania.exe`(�
 * Windows 10 以降
 * macOS 12 以降（Intel · Apple Silicon）
 
+## ソースからのビルド
+
+ソースが使う UI ライブラリは [KilhoUI-Pub](https://github.com/newkilho/KilhoUI-Pub) として公開しています。各 `Cargo.toml` の `kilhoui` とすべての `klib-*` のローカルパスを、次のように置き換えます。
+
+```toml
+kilhoui = { package = "kilhoui-pub", git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1", features = ["static"] }
+klib-dialog = { git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1" }   # 他の klib-* も同様
+```
+
+圧縮エンジン(`kpack-*`)は公開していないため、アプリ全体はまだビルドできません。
+
 ## 作者
 
 **Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)

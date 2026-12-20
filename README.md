@@ -113,6 +113,17 @@ Total Commander user command example — command `ZipMania.exe` (progress window
 * Windows 10 or later
 * macOS 12 or later (Intel and Apple Silicon)
 
+## Building from Source
+
+The UI libraries used by the source are published as [KilhoUI-Pub](https://github.com/newkilho/KilhoUI-Pub). In the `Cargo.toml` files, replace the local paths of `kilhoui` and every `klib-*` like this:
+
+```toml
+kilhoui = { package = "kilhoui-pub", git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1", features = ["static"] }
+klib-dialog = { git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1" }   # same for the other klib-*
+```
+
+The archive engine (`kpack-*`) is not published, so the complete app cannot be built yet.
+
 ## Author
 
 **Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)

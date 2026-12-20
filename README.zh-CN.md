@@ -113,6 +113,17 @@ Total Commander 用户命令示例 — 命令 `ZipMania.exe`(进度窗口)或 `z
 * Windows 10 或更高版本
 * macOS 12 或更高版本（Intel · Apple Silicon）
 
+## 从源码构建
+
+源码使用的 UI 库已作为 [KilhoUI-Pub](https://github.com/newkilho/KilhoUI-Pub) 公开。请在各 `Cargo.toml` 中，将 `kilhoui` 和所有 `klib-*` 的本地路径替换如下：
+
+```toml
+kilhoui = { package = "kilhoui-pub", git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1", features = ["static"] }
+klib-dialog = { git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1" }   # 其他 klib-* 同理
+```
+
+压缩引擎（`kpack-*`）尚未公开，因此目前还无法构建完整的应用。
+
 ## 作者
 
 **Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)

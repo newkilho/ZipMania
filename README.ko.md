@@ -113,6 +113,17 @@ zm l backup.7z.001                                                              
 * Windows 10 이상
 * macOS 12 이상(Intel · Apple Silicon)
 
+## 소스 빌드
+
+소스가 쓰는 UI 라이브러리는 [KilhoUI-Pub](https://github.com/newkilho/KilhoUI-Pub) 로 공개되어 있습니다. `Cargo.toml` 파일들에서 `kilhoui` 와 모든 `klib-*` 의 로컬 경로를 다음처럼 바꿉니다.
+
+```toml
+kilhoui = { package = "kilhoui-pub", git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1", features = ["static"] }
+klib-dialog = { git = "https://github.com/newkilho/KilhoUI-Pub", tag = "v0.1.1" }   # 다른 klib-* 도 같은 방식
+```
+
+압축 엔진(`kpack-*`)은 공개되지 않아 아직 앱 전체를 빌드할 수는 없습니다.
+
 ## 만든 이
 
 **Kilho.net** · [https://kilho.net/zipmania](https://kilho.net/zipmania)
