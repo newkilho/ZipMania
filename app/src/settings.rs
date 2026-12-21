@@ -7,12 +7,13 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// 앱 설정, window_width/window_height 의 0 = 미지정
+/// 앱 설정, window_width/window_height 의 0 = 미지정, double_click = open/extract
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: String,
     pub language: String,
+    pub double_click: String,
     pub extract_create_subfolder: bool,
     pub extract_delete_after: bool,
     pub extract_auto_close: bool,
@@ -36,6 +37,7 @@ impl Default for Settings {
         Self {
             theme: "system".into(),
             language: "system".into(),
+            double_click: "open".into(),
             extract_create_subfolder: true,
             extract_delete_after: false,
             extract_auto_close: false,

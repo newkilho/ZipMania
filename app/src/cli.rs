@@ -7,13 +7,13 @@ use std::path::Path;
 use crate::models::{CompressBatchItem, CompressLaunch, ExtractBatchItem, ExtractContext};
 use crate::screens::{compress, extract, main as main_screen};
 
-/// argv 가 기능 창 셸 실행인가(참 = 메인 창 숨김), --open 과 일반 실행 = false
+/// argv 가 기능 창 셸 실행인가(참 = 메인 창 숨김), --open 과 일반 실행 = false, --launch = 설정에 따름
 pub fn is_function_launch(argv: &[String]) -> bool {
     if let Some(Ok(cmd)) = crate::cmdline::parse(argv) {
         return !matches!(cmd.verb, crate::cmdline::Verb::List | crate::cmdline::Verb::Test);
     }
     match parse(argv) {
-        Some((v, paths)) if !paths.is_empty() => !matches!(v, Verb::Open),
+        Some((v, paths)) if !paths.is_empty() => !matches!(resolve(v), Verb::Open),
         _ => false,
     }
 }
@@ -28,6 +28,7 @@ pub enum Verb {
     ExtractNewFolder,
     Extract,
     Open,
+    Launch,
     CompressEach,
     ExtractEachSmart,
     ExtractEachNewFolder,
@@ -43,6 +44,7 @@ impl Verb {
             "--extract-newfolder" => Some(Verb::ExtractNewFolder),
             "--extract" => Some(Verb::Extract),
             "--open" => Some(Verb::Open),
+            "--launch" => Some(Verb::Launch),
             "--compress-each" => Some(Verb::CompressEach),
             "--extract-each-smart" => Some(Verb::ExtractEachSmart),
             "--extract-each-newfolder" => Some(Verb::ExtractEachNewFolder),
@@ -69,6 +71,19 @@ pub fn parse(argv: &[String]) -> Option<(Verb, Vec<String>)> {
     }
 }
 
+/// 파일 연결 실행(Launch) → 설정 double_click 의 동작, 나머지는 그대로 (D3.41)
+fn resolve(verb: Verb) -> Verb {
+    match verb {
+        Verb::Launch => launch_verb(&crate::settings::load().double_click),
+        v => v,
+    }
+}
+
+/// 설정 값 → 동작, 모르는 값 = 열기
+fn launch_verb(double_click: &str) -> Verb {
+    if double_click == "extract" { Verb::ExtractSmart } else { Verb::Open }
+}
+
 /// 앱을 시작시킨 argv(1회), 파싱 → 곧바로 창
 pub fn handle_startup(argv: Vec<String>) {
     match crate::cmdline::parse(&argv) {
@@ -83,7 +98,7 @@ pub fn handle_startup(argv: Vec<String>) {
         None => {}
     }
     match parse(&argv) {
-        Some((verb, paths)) if !paths.is_empty() => dispatch(verb, paths),
+        Some((verb, paths)) if !paths.is_empty() => dispatch(resolve(verb), paths),
         // 인자 없는 실행 → 메인 창만
         _ => main_screen::focus_main(),
     }
@@ -149,11 +164,16 @@ fn dispatch(verb: Verb, paths: Vec<String>) {
             }
         }
         Verb::ExtractSmart => {
-            if let Some(a) = paths.into_iter().next() {
-                let dest = match archive_root_count(&a) {
-                    Some(1) => parent_dir(&a),
-                    _ => new_folder_dest(&a),
-                };
+            // 알아서 풀기: 다중(맥 Finder 열기) = 각자의 자리에 순차 배치
+            let paths = zipmania_archive::volumes::dedupe_sets(&paths);
+            if paths.len() > 1 {
+                let items = paths
+                    .iter()
+                    .map(|a| ExtractBatchItem { archive: a.clone(), dest: smart_dest(a, archive_root_count(a)) })
+                    .collect();
+                open_extract_batch(items);
+            } else if let Some(a) = paths.into_iter().next() {
+                let dest = smart_dest(&a, archive_root_count(&a));
                 open_extract_single(a, Some(dest), true);
             }
         }
@@ -163,7 +183,7 @@ fn dispatch(verb: Verb, paths: Vec<String>) {
                 paths.iter().map(|a| ExtractBatchItem { archive: a.clone(), dest: new_folder_dest(a) }).collect();
             open_extract_batch(items);
         }
-        Verb::Open => {
+        Verb::Open | Verb::Launch => {
             // 경로마다 창 1개, 첫 아카이브는 메인 창, 나머지는 뷰어 창
             let mut first = true;
             for archive in paths {
@@ -184,6 +204,14 @@ fn open_extract_batch(items: Vec<ExtractBatchItem>) {
         ExtractContext { archive: first.archive.clone(), auto_start: true, batch: items, ..Default::default() },
         None,
     );
+}
+
+/// 알아서 풀기 대상, 최상위 항목 하나 = 아카이브가 있는 폴더, 여럿이거나 모름 = 이름 폴더
+fn smart_dest(archive: &str, roots: Option<usize>) -> String {
+    match roots {
+        Some(1) => parent_dir(archive),
+        _ => new_folder_dest(archive),
+    }
 }
 
 /// 다중 선택 {현재폴더명}에 풀기 대상 = <부모>/<현재 폴더명>
@@ -270,16 +298,34 @@ mod tests {
     }
 
     #[test]
+    fn 파일_연결은_설정을_따른다() {
+        let (v, p) = parse(&args(&["--launch", r"C:\a.zip"])).unwrap();
+        assert_eq!((v, p.len()), (Verb::Launch, 1));
+        assert_eq!(launch_verb("extract"), Verb::ExtractSmart);
+        assert_eq!(launch_verb("open"), Verb::Open);
+        assert_eq!(launch_verb("???"), Verb::Open);
+        assert_eq!(launch_verb(&crate::settings::Settings::default().double_click), Verb::Open);
+        // 우클릭 [열기]는 설정과 무관
+        assert_eq!(resolve(Verb::Open), Verb::Open);
+    }
+
+    #[test]
     fn 대상_폴더_계산() {
         #[cfg(windows)]
         {
             assert_eq!(new_folder_dest(r"D:\x\backup.tar.gz"), r"D:\x\backup.tar");
             assert_eq!(current_folder_dest(r"D:\x\a.zip"), r"D:\x\x");
+            assert_eq!(smart_dest(r"D:\x\a.zip", Some(1)), r"D:\x");
+            assert_eq!(smart_dest(r"D:\x\a.zip", Some(2)), r"D:\x\a");
+            assert_eq!(smart_dest(r"D:\x\a.zip", None), r"D:\x\a");
         }
         #[cfg(not(windows))]
         {
             assert_eq!(new_folder_dest("/x/backup.tar.gz"), "/x/backup.tar");
             assert_eq!(current_folder_dest("/x/a.zip"), "/x/x");
+            assert_eq!(smart_dest("/x/a.zip", Some(1)), "/x");
+            assert_eq!(smart_dest("/x/a.zip", Some(2)), "/x/a");
+            assert_eq!(smart_dest("/x/a.zip", None), "/x/a");
         }
     }
 }

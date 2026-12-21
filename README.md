@@ -24,6 +24,7 @@ Fast ZIP processing, built-in preview, and Explorer right-click integration.
 * Verify the archive and delete the sources after compression
 * Add/remove entries and run integrity checks
 * Run jobs at low priority (Windows)
+* Choose whether double-clicking an archive opens it or extracts it right away
 * Windows security scanning (AMSI)
 * Explorer right-click menu (flat or cascading) and file associations; Finder services on macOS
 * 8 themes, including light and dark

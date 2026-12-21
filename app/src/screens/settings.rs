@@ -26,6 +26,7 @@ struct State {
     lang: String,
     theme: String,
     language: String,
+    double_click: String,
     extract_create_subfolder: bool,
     extract_delete_after: bool,
     extract_auto_close: bool,
@@ -63,6 +64,7 @@ pub fn open(owner: Option<HWND>) -> HWND {
         lang: lang.clone(),
         theme: String::new(),
         language: String::new(),
+        double_click: String::new(),
         extract_create_subfolder: true,
         extract_delete_after: false,
         extract_auto_close: false,
@@ -156,6 +158,8 @@ impl wnd::Handler for Handler {
 fn apply_settings(st: &mut State, s: &Settings) {
     st.theme = s.theme.clone();
     st.language = s.language.clone();
+    // 모르는 값 = 열기
+    st.double_click = if s.double_click == "extract" { "extract" } else { "open" }.into();
     st.extract_create_subfolder = s.extract_create_subfolder;
     st.extract_delete_after = s.extract_delete_after;
     st.extract_auto_close = s.extract_auto_close;
@@ -253,6 +257,9 @@ fn parse_shell_menu(value: &str, cascade: bool) -> (bool, bool) {
 
 /// 상태 → DOM(체크, 선택, 뱃지, 안내), 값이 바뀔 때마다
 fn sync_dom(doc: &Document<'_>, st: &State) {
+    if let Some(sel) = doc.get_element_by_id("double-click") {
+        let _ = sel.set_value(&st.double_click);
+    }
     dom::set_checked(*doc, "x-subfolder", st.extract_create_subfolder);
     dom::set_checked(*doc, "x-delete", st.extract_delete_after);
     dom::set_checked(*doc, "x-open", st.extract_open_folder);
@@ -347,6 +354,7 @@ fn persist(doc: &Document<'_>, shared: &Shared) {
         } else {
             s.theme = st.theme.clone();
             s.language = st.language.clone();
+            s.double_click = st.double_click.clone();
             s.extract_create_subfolder = st.extract_create_subfolder;
             s.extract_delete_after = st.extract_delete_after;
             s.extract_auto_close = st.extract_auto_close;
@@ -526,6 +534,14 @@ fn wire(doc: Document<'_>, shared: &Shared) {
             }
             persist(&doc, &sh);
             rerender(&sh);
+        });
+    }
+    // 압축 파일 더블클릭, 실행할 때 읽으므로 레지스트리는 그대로 (D3.41)
+    if let Some(sel) = doc.get_element_by_id("double-click") {
+        let sh = shared.clone();
+        sel.on("change", move |ev| {
+            sh.borrow_mut().double_click = ev.target().value();
+            persist(&doc, &sh);
         });
     }
     // 해제 기본값

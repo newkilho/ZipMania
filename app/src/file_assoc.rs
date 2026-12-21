@@ -111,10 +111,10 @@ mod imp {
         let (icon, _) = hkcu.create_subkey(format!(r"Software\Classes\{pid}\DefaultIcon"))?;
         icon.set_value("", &crate::assoc_icon::icon_ref(&exe, ext))?;
 
-        // --open 은 셸 통합이 이미 쓰는 스위치다(cli.rs Verb::Open)
+        // --launch = 설정에 따라 열기/풀기(cli.rs Verb::Launch), 우클릭 [열기]의 --open 과 별개 (D3.41)
         let (cmd, _) =
             hkcu.create_subkey(format!(r"Software\Classes\{pid}\shell\open\command"))?;
-        cmd.set_value("", &format!("\"{exe}\" --open \"%1\""))?;
+        cmd.set_value("", &format!("\"{exe}\" --launch \"%1\""))?;
 
         // 2) 확장자 키 — 기본값을 우리 것으로, 원래 값은 되돌리기용으로 적어 둔다
         let ext_key = format!(r"Software\Classes\.{ext}");
@@ -802,7 +802,7 @@ mod iss_tests {
 
     #[test]
     fn 설치_스크립트가_hklm_연결을_쓴다() {
-        let cmd = r#""""{app}\ZipMania.exe"" --open ""%1""""#;
+        let cmd = r#""""{app}\ZipMania.exe"" --launch ""%1""""#;
         for ext in super::DEFAULT_ASSOC_EXTS {
             let pid = super::prog_id(ext);
             let key = format!(r"Software\Classes\{pid}");
@@ -818,6 +818,7 @@ mod iss_tests {
                 "{ext} SupportedTypes 누락"
             );
         }
+        assert!(has(r"Software\Classes\Applications\ZipMania.exe\shell\open\command", "", cmd), "Applications 실행 명령이 다름");
         // 1.2.1 이하가 쓴 cbz 는 쓰지 않고 지운다
         for l in ISS.lines().filter(|l| l.starts_with("Root:") && l.contains("cbz")) {
             assert!(l.contains("ValueType: none") && (l.contains("Flags: deletekey") || l.contains("Flags: deletevalue")), "{l}");

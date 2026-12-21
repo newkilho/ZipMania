@@ -248,7 +248,7 @@ define_class!(
     unsafe impl NSObjectProtocol for AppDelegate {}
 
     unsafe impl NSApplicationDelegate for AppDelegate {
-        /// Finder 열기(더블클릭, 끌어다 Dock), argv 가 아니라 이 이벤트로 온다 (D3.22)
+        /// Finder 열기(더블클릭, 끌어다 Dock), argv 가 아니라 이 이벤트로 온다, 열기/풀기는 --launch 가 정함 (D3.22, D3.41)
         #[unsafe(method(application:openURLs:))]
         fn application_open_urls(&self, _app: &NSApplication, urls: &NSArray<NSURL>) {
             let mut paths = Vec::new();
@@ -257,7 +257,9 @@ define_class!(
                     paths.push(p.to_string());
                 }
             }
-            launch_args(paths);
+            if !paths.is_empty() {
+                launch_args(std::iter::once("--launch".to_string()).chain(paths).collect());
+            }
         }
 
         /// ⌘Q, Dock 종료 = 창을 하나씩 닫는다(close 가 거부하면 거기서 멈춤), 프로세스 종료는 런루프 정지 뒤 main
@@ -396,7 +398,7 @@ pub fn init_process() {
     MENU_TARGET.with(|t| *t.borrow_mut() = Some(target));
 }
 
-/// Finder 에서 온 명령줄 인자를 받을 곳(열기 = 경로들, 서비스 = 스위치 + 경로들), main 이 한 번 건다
+/// Finder 에서 온 명령줄 인자를 받을 곳(스위치 + 경로들), main 이 한 번 건다
 pub fn on_open_files(f: impl Fn(Vec<String>) + 'static) {
     OPEN_FILES.with(|h| *h.borrow_mut() = Some(Rc::new(f)));
 }

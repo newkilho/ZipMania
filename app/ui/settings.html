@@ -65,6 +65,13 @@
       </div>
 
       <div class="pane" hidden data-pane="extract">
+        <div class="row">
+          <span class="label">{{settings.doubleClick}}</span>
+          <select id="double-click">
+            <option value="open">{{common.open}}</option>
+            <option value="extract">{{settings.doubleClickExtract}}</option>
+          </select>
+        </div>
         <label class="row">
           <span class="label">{{settings.extractCreateSubfolder}}</span>
           <input type="checkbox" id="x-subfolder">

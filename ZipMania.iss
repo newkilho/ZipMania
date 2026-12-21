@@ -125,36 +125,36 @@ Root: "HKLM"; Subkey: "Software\Classes\CLSID\{{02BEA257-B0A9-4B99-9A99-F3F61885
 ; 확장자 = file_assoc.rs 의 DEFAULT_ASSOC_EXTS, 아이콘 번호 = build.rs 가 icon/ 이름순으로 매긴 값, 둘 다 file_assoc.rs 테스트가 대조
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.zip"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,ZIP}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.zip\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40017"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.zip\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.zip\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.7z"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,7Z}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.7z\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40001"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.7z\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.7z\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.rar"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,RAR}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.rar\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40011"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.rar\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.rar\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tar"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,TAR}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tar\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40012"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tar\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tar\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.gz"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,GZ}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.gz\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40007"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.gz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.gz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tgz"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,TGZ}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tgz\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40015"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tgz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.tgz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.bz2"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,BZ2}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.bz2\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40004"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.bz2\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.bz2\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.xz"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,XZ}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.xz\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40016"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.xz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.xz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.egg"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,EGG}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.egg\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40006"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.egg\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.egg\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.alz"; ValueType: string; ValueName: ""; ValueData: "{cm:ArchiveType,ALZ}"; Flags: uninsdeletekey
 Root: "HKLM"; Subkey: "Software\Classes\ZipMania.alz\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ZipMania.exe,-40003"
-Root: "HKLM"; Subkey: "Software\Classes\ZipMania.alz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\ZipMania.alz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{cm:MyAppName}"; Flags: uninsdeletekey
-Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --open ""%1"""
+Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ZipMania.exe"" --launch ""%1"""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".zip"; ValueData: ""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".7z"; ValueData: ""
 Root: "HKLM"; Subkey: "Software\Classes\Applications\ZipMania.exe\SupportedTypes"; ValueType: string; ValueName: ".rar"; ValueData: ""

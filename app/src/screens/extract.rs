@@ -3,7 +3,7 @@
 //! 작업 이벤트는 워커가 jobs::post 로 이 창 앞에 쌓고 WM_JOB 로 깨운다
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -76,8 +76,8 @@ struct State {
     password: String,
     need_password: bool,
     show_conflict: bool,
-    // 미뤄 둔 새 요청
-    pending: Option<ExtractContext>,
+    // 미뤄 둔 새 요청들, 온 순서대로
+    pending: VecDeque<ExtractContext>,
     // 폴더 브라우저
     quick: Vec<QuickAccess>,
     tree: Vec<TreeRow>,
@@ -93,6 +93,45 @@ thread_local! {
 }
 
 impl State {
+    fn new(s: &settings::Settings, lang: &str) -> State {
+        State {
+            hwnd: HWND::default(),
+            lang: lang.to_string(),
+            archive: String::new(),
+            selected: Vec::new(),
+            dest: String::new(),
+            flatten: false,
+            scope_selected: false,
+            create_subfolder: s.extract_create_subfolder,
+            delete_after: s.extract_delete_after,
+            batch: Vec::new(),
+            batch_index: 0,
+            batch_issue: false,
+            auto_mode: false,
+            screen: Screen::Form,
+            job: JobView::default(),
+            job_id: None,
+            starting: false,
+            finishing: false,
+            centered_once: false,
+            auto_close: s.extract_auto_close,
+            open_after: s.extract_open_folder,
+            conflicts: Vec::new(),
+            conflicts_checked: false,
+            conflict_index: 0,
+            decisions: HashMap::new(),
+            password: String::new(),
+            need_password: false,
+            show_conflict: false,
+            pending: VecDeque::new(),
+            quick: Vec::new(),
+            tree: Vec::new(),
+            menu_path: String::new(),
+            dragging: false,
+            quick_width: 160.0,
+        }
+    }
+
     fn busy(&self) -> bool {
         self.starting
             || self.finishing
@@ -130,42 +169,7 @@ pub fn open(ctx: ExtractContext, owner: Option<HWND>) -> HWND {
     }
     let s = settings::load();
     let lang = language_from(&s.language);
-    let shared: Shared = Rc::new(RefCell::new(State {
-        hwnd: HWND::default(),
-        lang: lang.clone(),
-        archive: String::new(),
-        selected: Vec::new(),
-        dest: String::new(),
-        flatten: false,
-        scope_selected: false,
-        create_subfolder: s.extract_create_subfolder,
-        delete_after: s.extract_delete_after,
-        batch: Vec::new(),
-        batch_index: 0,
-        batch_issue: false,
-        auto_mode: false,
-        screen: Screen::Form,
-        job: JobView::default(),
-        job_id: None,
-        starting: false,
-        finishing: false,
-        centered_once: false,
-        auto_close: s.extract_auto_close,
-        open_after: s.extract_open_folder,
-        conflicts: Vec::new(),
-        conflicts_checked: false,
-        conflict_index: 0,
-        decisions: HashMap::new(),
-        password: String::new(),
-        need_password: false,
-        show_conflict: false,
-        pending: None,
-        quick: Vec::new(),
-        tree: Vec::new(),
-        menu_path: String::new(),
-        dragging: false,
-        quick_width: 160.0,
-    }));
+    let shared: Shared = Rc::new(RefCell::new(State::new(&s, &lang)));
     let title = t("extract.windowTitle", &lang).to_string();
     let win = wnd::create(
         &wnd::Spec {
@@ -198,7 +202,7 @@ pub fn open(ctx: ExtractContext, owner: Option<HWND>) -> HWND {
 /// 창이 열린 상태의 새 요청, 진행 중이면 미뤄 두고 한가해질 때 가져간다
 fn request(shared: &Shared, ctx: ExtractContext) {
     if shared.borrow().busy() {
-        shared.borrow_mut().pending = Some(ctx);
+        shared.borrow_mut().pending.push_back(ctx);
         return;
     }
     restart(shared, ctx);
@@ -773,7 +777,7 @@ fn take_pending(shared: &Shared) {
         if st.busy() {
             return;
         }
-        st.pending.take()
+        st.pending.pop_front()
     };
     if let Some(ctx) = ctx {
         restart(shared, ctx);
@@ -1083,7 +1087,7 @@ fn after_done(shared: &Shared, ok: bool, folders: Vec<String>) {
     }
     let (open_after, auto_close, hwnd, pending) = {
         let st = shared.borrow();
-        (st.open_after, st.auto_close, st.hwnd, st.pending.is_some())
+        (st.open_after, st.auto_close, st.hwnd, !st.pending.is_empty())
     };
     if open_after {
         for f in folders.iter().filter(|f| !f.is_empty()) {
@@ -1589,6 +1593,21 @@ fn cancel_conflict(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 작업_중에_온_요청은_온_순서대로_남는다() {
+        let shared: Shared = Rc::new(RefCell::new(State::new(&settings::Settings::default(), "ko")));
+        shared.borrow_mut().starting = true;
+        for a in ["a.zip", "b.zip", "c.zip"] {
+            request(&shared, ExtractContext { archive: a.into(), ..Default::default() });
+        }
+        let left = || shared.borrow().pending.iter().map(|c| c.archive.clone()).collect::<Vec<_>>();
+        take_pending(&shared);
+        assert_eq!(left(), ["a.zip", "b.zip", "c.zip"], "작업 중에는 꺼내지 않는다");
+        shared.borrow_mut().starting = false;
+        take_pending(&shared);
+        assert_eq!(left(), ["b.zip", "c.zip"]);
+    }
 
     #[test]
     fn 경로_헬퍼() {
