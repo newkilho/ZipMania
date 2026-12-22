@@ -15,7 +15,7 @@ Fast ZIP processing, built-in preview, and Explorer right-click integration.
 
 * Open **50+ formats** including ZIP, RAR, 7Z, EGG, ALZ and ISO
 * Create **7Z · ZIP · TAR** archives
-* Preview images and text without extracting
+* Preview images without extracting
 * Extract only the files you select
 * Open an archive nested inside another archive
 * Password protection (including 7Z file name encryption) and split archives
