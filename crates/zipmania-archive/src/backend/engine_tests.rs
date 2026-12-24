@@ -393,6 +393,7 @@ mod integration_tests {
             level,
             password: pw.map(|s| s.to_string()),
             encrypt_names: enc,
+            zip_aes: false,
             volume: None,
             threads: None,
         }
@@ -664,6 +665,7 @@ mod integration_tests {
                 level: 9,
                 password: None,
                 encrypt_names: false,
+                zip_aes: false,
                 volume: None,
                 threads: None,
             };
@@ -700,6 +702,7 @@ mod integration_tests {
             level: 5,
             password: None,
             encrypt_names: false,
+            zip_aes: false,
             volume: None,
             threads: None,
         };
@@ -757,6 +760,7 @@ mod integration_tests {
                 level: 9,
                 password: None,
                 encrypt_names: false,
+                zip_aes: false,
                 volume: None,
                 threads: None,
             };
@@ -867,6 +871,7 @@ mod integration_tests {
             level: 1,
             password: None,
             encrypt_names: false,
+            zip_aes: false,
             volume: None,
             threads: None,
         };
@@ -909,6 +914,7 @@ mod integration_tests {
             level: 1,
             password: None,
             encrypt_names: false,
+            zip_aes: false,
             volume: None,
             threads: None,
         };

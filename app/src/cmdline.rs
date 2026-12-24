@@ -576,6 +576,7 @@ fn run_create(cmd: &Cmd, router: &Router, out: &mut dyn Report) -> i32 {
             level: cmd.level.unwrap_or(5),
             password: cmd.password.clone(),
             encrypt_names: false,
+            zip_aes: false,
             volume: cmd.volume,
             threads: cmd.threads,
         };

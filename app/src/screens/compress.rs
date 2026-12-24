@@ -104,6 +104,7 @@ struct State {
     level: u8,
     password: String,
     encrypt_names: bool,
+    zip_aes: bool,
     show_pw: bool,
     volume_choice: i64,
     volume_text: String,
@@ -159,6 +160,10 @@ impl State {
 
     fn supports_encrypt_names(&self) -> bool {
         self.format == "7z"
+    }
+
+    fn supports_zip_aes(&self) -> bool {
+        self.format == "zip"
     }
 
     /// zip 은 7z 엔진 제약으로 비ASCII 암호 거부
@@ -275,6 +280,7 @@ pub fn open(launch: CompressLaunch, owner: Option<HWND>) -> HWND {
         level: 5,
         password: String::new(),
         encrypt_names: false,
+        zip_aes: false,
         show_pw: false,
         volume_choice: 0,
         volume_text: String::new(),
@@ -444,6 +450,7 @@ fn reset_form(shared: &Shared) {
         st.level = 5;
         st.password.clear();
         st.encrypt_names = false;
+        st.zip_aes = false;
         st.each_mode = false;
         st.show_pw = false;
         st.volume_choice = 0;
@@ -786,6 +793,16 @@ fn sync_form(doc: &Document<'_>, st: &State) {
         c.set_checked(st.encrypt_names);
         c.set_disabled(st.password.is_empty());
     }
+    if let Some(l) = el("aes-label") {
+        dom::show_el(l, panel && st.supports_zip_aes());
+    }
+    if let Some(c) = el("zip-aes") {
+        c.set_checked(st.zip_aes);
+        c.set_disabled(st.password.is_empty());
+    }
+    if let Some(n) = el("aes-note") {
+        dom::show_el(n, panel && st.supports_zip_aes() && st.zip_aes);
+    }
     if let Some(w) = el("pw-warn") {
         dom::show_el(w, panel && st.zip_non_ascii_pw());
     }
@@ -1030,7 +1047,7 @@ fn start(shared: &Shared, internal: bool) -> bool {
         return run_compress_item(shared);
     }
     // 실행 인자는 이 순간 고정
-    let (hwnd, output, level, password, encrypt, volume) = {
+    let (hwnd, output, level, password, encrypt, aes, volume) = {
         let st = shared.borrow();
         (
             st.hwnd,
@@ -1038,10 +1055,11 @@ fn start(shared: &Shared, internal: bool) -> bool {
             st.level,
             st.effective_password(),
             st.supports_encrypt_names() && st.encrypt_names,
+            st.supports_zip_aes() && st.zip_aes,
             st.volume_bytes().unwrap_or(0),
         )
     };
-    match ops::create(hwnd.0 as isize, output.clone(), inputs.clone(), &format, level, Some(password.clone()), encrypt, volume) {
+    match ops::create(hwnd.0 as isize, output.clone(), inputs.clone(), &format, level, Some(password.clone()), encrypt, aes, volume) {
         Ok(id) => {
             {
                 let mut st = shared.borrow_mut();
@@ -1074,7 +1092,7 @@ fn start(shared: &Shared, internal: bool) -> bool {
 
 /// 배치의 현재 원본을 자기 이름의 아카이브로, 로그는 이어 쓰고 진행 표시만 새로
 fn run_compress_item(shared: &Shared) -> bool {
-    let (hwnd, item, format, level, password, encrypt, volume, line) = {
+    let (hwnd, item, format, level, password, encrypt, aes, volume, line) = {
         let mut st = shared.borrow_mut();
         let Some(item) = st.batch.get(st.batch_index).cloned() else {
             st.starting = false;
@@ -1094,11 +1112,12 @@ fn run_compress_item(shared: &Shared) -> bool {
             st.level,
             st.effective_password(),
             st.supports_encrypt_names() && st.encrypt_names,
+            st.supports_zip_aes() && st.zip_aes,
             st.volume_bytes().unwrap_or(0),
             line,
         )
     };
-    match ops::create(hwnd.0 as isize, item.output.clone(), vec![item.input.clone()], &format, level, Some(password.clone()), encrypt, volume) {
+    match ops::create(hwnd.0 as isize, item.output.clone(), vec![item.input.clone()], &format, level, Some(password.clone()), encrypt, aes, volume) {
         Ok(id) => {
             {
                 let mut st = shared.borrow_mut();
@@ -1487,6 +1506,13 @@ fn wire(doc: Document<'_>, shared: &Shared) {
         let sh = shared.clone();
         c.on("change", move |ev| sh.borrow_mut().encrypt_names = ev.target().is_checked());
     }
+    if let Some(c) = el("zip-aes") {
+        let sh = shared.clone();
+        c.on("change", move |ev| {
+            sh.borrow_mut().zip_aes = ev.target().is_checked();
+            sync_form(&doc, &sh.borrow());
+        });
+    }
     // 분할
     if let Some(s) = el("volume") {
         let sh = shared.clone();
@@ -1584,7 +1610,7 @@ fn wire(doc: Document<'_>, shared: &Shared) {
     }
 }
 
-/// tar 는 암호 무의미, 7z 아니면 파일명 암호화 없음
+/// tar 는 암호 무의미, 7z 아니면 파일명 암호화 없음, zip 아니면 AES 선택 없음
 fn apply_format_side_effects(st: &mut State) {
     if st.format == "tar" {
         st.password.clear();
@@ -1592,6 +1618,9 @@ fn apply_format_side_effects(st: &mut State) {
     }
     if st.format != "7z" {
         st.encrypt_names = false;
+    }
+    if st.format != "zip" {
+        st.zip_aes = false;
     }
 }
 

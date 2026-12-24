@@ -219,6 +219,7 @@ fn create(out: &str, inputs: &[String], fmt: CompressFormat, pw: Option<&str>, e
         level: 5,
         password: pw.map(str::to_string),
         encrypt_names: enc,
+        zip_aes: false,
         volume,
         threads: None,
     };
@@ -313,6 +314,7 @@ fn 만들기를_취소하면_기존_파일이_남는다() {
         level: 5,
         password: None,
         encrypt_names: false,
+        zip_aes: false,
         volume: None,
         threads: None,
     };
@@ -369,6 +371,7 @@ fn 속도_7z_대조() {
             level: 5,
             password: None,
             encrypt_names: false,
+            zip_aes: false,
             volume: None,
             threads: None,
         };

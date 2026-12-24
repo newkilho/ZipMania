@@ -1,9 +1,9 @@
 //! ZIP 생성, 편집, 산출물 = 임시 파일 생성 → rename(백엔드 공용 crate::outfile)
-//! 암호 = ZipCrypto, 이름 = UTF-8(플래그 비트 11), 근거 (D3.13)
+//! 암호 = ZipCrypto(기본) 또는 AES-256(zip_aes), 이름 = UTF-8(플래그 비트 11), 근거 (D3.13)
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{BufWriter, Cursor, Read, Write};
+use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use std::time::SystemTime;
 
 use zip::unstable::write::FileOptionsExt;
 use zip::write::{FileOptions, SimpleFileOptions};
-use zip::{CompressionMethod, ZipWriter};
+use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use crate::backend::{CreateOptions, CreateResult, EditOptions, Progress, ProgressFn};
 use crate::error::ZipManiaError;
@@ -68,19 +68,22 @@ pub(super) fn plain_options(level: u8, mtime: Option<SystemTime>, size: u64) -> 
     opt
 }
 
-/// 항목 1개의 쓰기 옵션 생성
+/// 항목 1개의 쓰기 옵션 생성, aes = AES-256, 아니면 ZipCrypto
 fn file_options(
     level: u8,
     password: Option<&str>,
+    aes: bool,
     mtime: Option<SystemTime>,
     size: u64,
-) -> Result<SimpleFileOptions, ZipManiaError> {
-    let mut opt = plain_options(level, mtime, size);
+) -> Result<FileOptions<'_, ()>, ZipManiaError> {
+    let mut opt: FileOptions<'_, ()> = plain_options(level, mtime, size);
     // 빈 비밀번호 = 암호 없음, 크레이트는 빈 값 거부 → 새 오류 코드 만들면 프런트에 미번역 코드 증가
     if let Some(pw) = password.filter(|p| !p.is_empty()) {
-        opt = opt
-            .with_deprecated_encryption(pw.as_bytes())
-            .map_err(|e| super::map_err(e, true))?;
+        opt = if aes {
+            opt.with_aes_encryption(AesMode::Aes256, pw)
+        } else {
+            opt.with_deprecated_encryption(pw.as_bytes()).map_err(|e| super::map_err(e, true))?
+        };
     }
     Ok(opt)
 }
@@ -332,7 +335,7 @@ pub fn do_create(
         } else {
             item.size
         };
-        let opt = match file_options(opts.level, pw, item.mtime, size_for_opt) {
+        let opt = match file_options(opts.level, pw, opts.zip_aes, item.mtime, size_for_opt) {
             Ok(o) => o,
             Err(e) => bail!(zw, pipe, CreateResult::Failed(e)),
         };
@@ -402,6 +405,66 @@ pub fn do_create(
     CreateResult::finish(skipped)
 }
 
+/// 일반 플래그의 암호, 데이터 설명자 비트
+const FLAG_ENCRYPTED: u8 = 1;
+const FLAG_DESCRIPTOR: u8 = 1 << 3;
+
+const LOCAL_SIG: &[u8; 4] = b"PK\x03\x04";
+const CENTRAL_SIG: &[u8; 4] = b"PK\x01\x02";
+
+/// 헤더의 플래그(2), 방식(2), 시각(2), 날짜(2), at = 헤더 시작, off = 로컬 6 / 중앙 8
+fn read_meta(f: &mut File, at: u64, sig: &[u8; 4], off: u64) -> std::io::Result<[u8; 8]> {
+    let mut head = [0u8; 4];
+    f.seek(SeekFrom::Start(at))?;
+    f.read_exact(&mut head)?;
+    if &head != sig {
+        return Err(std::io::Error::other("ZIP 헤더 자리가 어긋났습니다"));
+    }
+    let mut b = [0u8; 8];
+    f.seek(SeekFrom::Start(at + off))?;
+    f.read_exact(&mut b)?;
+    Ok(b)
+}
+
+/// 데이터 설명자, zip64 = 크기 8바이트씩
+fn descriptor(crc: u32, packed: u64, size: u64, zip64: bool) -> Vec<u8> {
+    let mut v = b"PK\x07\x08".to_vec();
+    v.extend(crc.to_le_bytes());
+    for n in [packed, size] {
+        if zip64 {
+            v.extend(n.to_le_bytes());
+        } else {
+            v.extend((n as u32).to_le_bytes());
+        }
+    }
+    v
+}
+
+/// 옮긴 ZipCrypto 항목의 암호, 설명자 비트와 시각을 원본대로, items = (산출물 인덱스, 원본 중앙 헤더 값)
+/// 크레이트의 raw 복사는 AES 만 유지, 설명자가 있으면 암호 확인값 = 시각 (D3.42)
+fn restore_crypto(file: &mut File, items: &[(usize, [u8; 8])]) -> Result<(), ZipManiaError> {
+    let mut at = Vec::new();
+    {
+        let mut ar = zip::ZipArchive::new(BufReader::new(&*file)).map_err(|e| super::map_err(e, false))?;
+        for (i, src) in items {
+            let f = ar.by_index_raw(*i).map_err(|e| super::map_err(e, false))?;
+            at.push((f.header_start(), LOCAL_SIG, 6, src));
+            at.push((f.central_header_start(), CENTRAL_SIG, 8, src));
+        }
+    }
+    for (start, sig, off, src) in at {
+        read_meta(file, start, sig, off)
+            .and_then(|mut b| {
+                b[0] |= src[0] & (FLAG_ENCRYPTED | FLAG_DESCRIPTOR);
+                b[4..].copy_from_slice(&src[4..]);
+                file.seek(SeekFrom::Start(start + off))?;
+                file.write_all(&b)
+            })
+            .map_err(|e| ZipManiaError::new("output_error", format!("암호 표시를 쓰지 못했습니다: {e}")))?;
+    }
+    Ok(())
+}
+
 /// 아카이브 편집, 기존 항목 = 재압축 없이 복사, 추가분만 새로 압축
 pub fn do_edit(
     mut ar: Archive,
@@ -433,6 +496,11 @@ pub fn do_edit(
             "임시 파일 핸들을 얻지 못했습니다.",
         ));
     };
+    // 같은 파일 위치를 나눠 쓰는 핸들, 항목 뒤 데이터 설명자용
+    let mut tail = match file.try_clone() {
+        Ok(f) => f,
+        Err(e) => return CreateResult::Failed(ZipManiaError::new("output_error", format!("임시 파일 핸들을 얻지 못했습니다: {e}"))),
+    };
     let mut zw = ZipWriter::new(BufWriter::with_capacity(READ_BUF, file));
     let mut buf = vec![0u8; READ_BUF];
 
@@ -440,6 +508,11 @@ pub fn do_edit(
     let incoming: Vec<String> = new_items.iter().map(|i| i.name.replace('\\', "/")).collect();
 
     let enc = ar.enc;
+    // 기존 암호 방식, 추가분도 같은 방식으로
+    let mut aes = false;
+    // 옮긴 항목 수, 그중 ZipCrypto 항목(산출물 인덱스, 원본 중앙 헤더 값)
+    let mut copied = 0usize;
+    let mut crypto: Vec<(usize, [u8; 8])> = Vec::new();
     for i in 0..ar.len() {
         if canceled(&cancel) {
             let _ = zw.finish();
@@ -454,14 +527,49 @@ pub fn do_edit(
                 return CreateResult::Failed(super::map_err(e, false));
             }
         };
+        // options 는 읽은 항목의 암호를 AES 일 때만 담음(ZipCrypto = 거짓)
+        let is_aes = f.options().has_encryption();
+        aes |= is_aes;
         let name = entry_name(&f, enc);
         if is_removed(&name) || incoming.contains(&name) {
             continue;
         }
-        if let Err(e) = zw.raw_copy_file(f) {
+        let mut after = None;
+        if f.encrypted() && !is_aes {
+            let meta = File::open(&arc_path)
+                .and_then(|mut src| read_meta(&mut src, f.central_header_start(), CENTRAL_SIG, 8));
+            let meta = match meta {
+                Ok(m) => m,
+                Err(e) => {
+                    let _ = zw.finish();
+                    abort(&tmp_path);
+                    return CreateResult::Failed(ZipManiaError::new("io_error", format!("원본을 읽지 못했습니다: {e}")));
+                }
+            };
+            if meta[0] & FLAG_DESCRIPTOR != 0 {
+                let zip64 = f.size().max(f.compressed_size()) > ZIP64_THRESHOLD;
+                after = Some(descriptor(f.crc32(), f.compressed_size(), f.size(), zip64));
+            }
+            crypto.push((copied, meta));
+        }
+        // 옛 이름 = 푼 이름을 UTF-8 로, name() 그대로면 CP437 해석이 굳음
+        let raw_name = match (super::is_legacy_name(&f), f.is_dir()) {
+            (false, _) => f.name().to_string(),
+            (true, true) => format!("{name}/"),
+            (true, false) => name,
+        };
+        if let Err(e) = zw.raw_copy_file_rename(f, raw_name) {
             let _ = zw.finish();
             abort(&tmp_path);
             return CreateResult::Failed(super::map_err(e, false));
+        }
+        copied += 1;
+        if let Some(d) = after {
+            if let Err(e) = zw.flush().and_then(|()| tail.write_all(&d)) {
+                let _ = zw.finish();
+                abort(&tmp_path);
+                return CreateResult::Failed(ZipManiaError::new("output_error", format!("압축 쓰기 실패: {e}")));
+            }
         }
     }
 
@@ -474,7 +582,7 @@ pub fn do_edit(
         }
         let name = item.name.replace('\\', "/");
         // 암호 = 아카이브에 걸린 것 그대로, 평문 삽입 시 한 아카이브에 암호, 평문 혼재
-        let opt = match file_options(5, opts.password.as_deref(), item.mtime, item.size) {
+        let opt = match file_options(5, opts.password.as_deref(), aes, item.mtime, item.size) {
             Ok(o) => o,
             Err(e) => {
                 let _ = zw.finish();
@@ -522,6 +630,12 @@ pub fn do_edit(
                     format!("압축을 마무리하지 못했습니다: {e}"),
                 ));
             }
+            if !crypto.is_empty() {
+                if let Err(e) = restore_crypto(w.get_mut(), &crypto) {
+                    abort(&tmp_path);
+                    return CreateResult::Failed(e);
+                }
+            }
         }
         Err(e) => {
             abort(&tmp_path);
@@ -531,6 +645,7 @@ pub fn do_edit(
 
     // Windows 덮어쓰기 조건: 원본 핸들 해제
     drop(ar);
+    drop(tail);
     if let Err(e) = tmp_path.commit() {
         return CreateResult::Failed(e);
     }

@@ -35,7 +35,7 @@ pub struct ExtractOptions {
     pub decisions: std::collections::HashMap<String, OverwriteMode>,
 }
 
-/// 압축 생성 옵션
+/// 압축 생성 옵션, zip_aes = zip 암호를 AES-256 으로(거짓 = ZipCrypto), 다른 형식은 무시
 #[derive(Debug, Clone)]
 pub struct CreateOptions {
     pub output: String,
@@ -44,6 +44,7 @@ pub struct CreateOptions {
     pub level: u8,
     pub password: Option<String>,
     pub encrypt_names: bool,
+    pub zip_aes: bool,
     pub volume: Option<u64>,
     pub threads: Option<u32>,
 }

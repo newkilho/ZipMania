@@ -59,6 +59,7 @@ fn create_opts(out: &str, inputs: &[String], level: u8, pw: Option<&str>) -> Cre
         level,
         password: pw.map(|s| s.to_string()),
         encrypt_names: false,
+        zip_aes: false,
         volume: None,
         threads: None,
     }
@@ -454,6 +455,144 @@ mod cross {
         assert!(!names.iter().any(|n| n == "src/ascii.log"), "{names:?}");
         // 미삭제 항목 잔존 확인
         assert!(names.iter().any(|n| n == "src/문서.txt"), "{names:?}");
+    }
+
+    /// 7z.exe 가 본 파일별 암호 방식(l -slt 의 Method)
+    fn methods(archive: &str) -> Vec<(String, String)> {
+        let o = std::process::Command::new(exe())
+            .args(["l", "-slt", "-sccUTF-8", "-p", archive])
+            .output()
+            .expect("7z.exe 실행 실패");
+        let text = String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n");
+        let body = text.split_once("\n----------").map_or("", |x| x.1);
+        let mut v = Vec::new();
+        for block in body.split("\n\n") {
+            let get = |k: &str| block.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").to_string();
+            if get("Folder = ") == "-" {
+                v.push((get("Path = ").replace('\\', "/"), get("Method = ")));
+            }
+        }
+        assert!(!v.is_empty(), "7z.exe 목록이 비었다: {text}");
+        v
+    }
+
+    /// zip_aes = AES-256, 7z.exe 와 우리 엔진이 같게 풀고 틀린 암호는 거부, 기본은 ZipCrypto
+    #[test]
+    fn aes_zip_을_만든다() {
+        let td = TempDir::new("aes_make");
+        let inputs = make_tree(&td);
+        let want = snapshot(&td.join("src"));
+        const PW: &str = "pw1234";
+        for level in [0u8, 5] {
+            let out = td.s(&format!("aes{level}.zip"));
+            let o = CreateOptions { zip_aes: true, ..create_opts(&out, &inputs, level, Some(PW)) };
+            assert_eq!(status_of(&Unzip::new().create(&o, &mut |_| {}, no_cancel())), "ok");
+            for (name, m) in methods(&out) {
+                // 빈 파일도 암호 항목
+                assert!(m.contains("AES-256"), "{name}: {m}");
+            }
+            let theirs = td.s(&format!("by7z{level}"));
+            assert_eq!(ex_status(&sz().extract(&extract_opts(&out, &theirs, Some(PW)), &mut |_| {}, no_cancel())), "ok");
+            assert!(snapshot(&Path::new(&theirs).join("src")) == want, "7z.exe 해제 결과가 다르다");
+            let ours = td.s(&format!("ours{level}"));
+            assert_eq!(ex_status(&Unzip::new().extract(&extract_opts(&out, &ours, Some(PW)), &mut |_| {}, no_cancel())), "ok");
+            assert!(snapshot(&Path::new(&ours).join("src")) == want, "우리 해제 결과가 다르다");
+            Unzip::new().test(&out, Some(PW)).expect("무결성 검사 실패");
+            let bad = Unzip::new().extract(&extract_opts(&out, &td.s("bad"), Some("wrong")), &mut |_| {}, no_cancel());
+            assert_eq!(ex_status(&bad), "failed:wrong_password");
+        }
+        // 기본 = ZipCrypto, 암호 없는 zip_aes = 평문
+        let out = td.s("crypto.zip");
+        Unzip::new().create(&create_opts(&out, &inputs, 5, Some(PW)), &mut |_| {}, no_cancel());
+        assert!(methods(&out).iter().all(|(_, m)| m.contains("ZipCrypto")), "{:?}", methods(&out));
+        let out = td.s("plain.zip");
+        let o = CreateOptions { zip_aes: true, ..create_opts(&out, &inputs, 5, None) };
+        Unzip::new().create(&o, &mut |_| {}, no_cancel());
+        assert!(methods(&out).iter().all(|(_, m)| !m.contains("AES") && !m.contains("Crypto")), "{:?}", methods(&out));
+    }
+
+    /// 분할 + AES, 큰 파일(청크 병렬 크기)도 순차 암호 경로로
+    #[test]
+    fn aes_zip_을_나눈다() {
+        let td = TempDir::new("aes_split");
+        let body = corpus(33 * 1024 * 1024, 77);
+        write(&td.join("big.bin"), &body);
+        let out = td.s("v.zip");
+        let o = CreateOptions {
+            zip_aes: true,
+            volume: Some(4 * 1024 * 1024),
+            ..create_opts(&out, &[td.s("big.bin")], 1, Some("pw1234"))
+        };
+        assert_eq!(status_of(&Unzip::new().create(&o, &mut |_| {}, no_cancel())), "ok");
+        let first = format!("{out}.001");
+        assert!(Path::new(&first).exists() && Path::new(&format!("{out}.002")).exists());
+        let r = sz().extract(&extract_opts(&first, &td.s("d"), Some("pw1234")), &mut |_| {}, no_cancel());
+        assert_eq!(ex_status(&r), "ok");
+        assert!(fs::read(td.join("d/big.bin")).unwrap() == body, "7z.exe 해제 결과가 다르다");
+    }
+
+    /// 편집은 기존 암호 방식을 따른다, 남은 항목과 추가분 모두 풀린다
+    /// 우리 ZipCrypto = 데이터 설명자 있음(확인값 = 시각), 7z.exe ZipCrypto = 없음(확인값 = CRC)
+    #[test]
+    fn 편집은_기존_암호_방식을_따른다() {
+        for (by7z, aes) in [(false, true), (false, false), (true, true), (true, false)] {
+            let td = TempDir::new(&format!("edit_{by7z}_{aes}"));
+            let inputs = make_tree(&td);
+            let out = td.s("out.zip");
+            if by7z {
+                let o = std::process::Command::new(exe())
+                    .args(["a", "-tzip", if aes { "-mem=AES256" } else { "-mem=ZipCrypto" }, "-ppw1234", &out, &inputs[0]])
+                    .output()
+                    .expect("7z.exe 실행 실패");
+                assert!(o.status.success());
+            } else {
+                let o = CreateOptions { zip_aes: aes, ..create_opts(&out, &inputs, 5, Some("pw1234")) };
+                assert_eq!(status_of(&Unzip::new().create(&o, &mut |_| {}, no_cancel())), "ok");
+            }
+            write(&td.join("added/새파일.txt"), "추가됨".as_bytes());
+            // 한 번 더 편집해도 같다
+            for (add, remove) in [(vec![td.s("added/새파일.txt")], "src/ascii.log"), (vec![], "src/sub/깊은")] {
+                let e = EditOptions { archive: out.clone(), add, remove: vec![remove.into()], password: Some("pw1234".into()) };
+                assert_eq!(status_of(&Unzip::new().edit(&e, &mut |_| {}, no_cancel())), "ok");
+            }
+            let m = methods(&out);
+            assert_eq!(m.len(), 3, "{m:?}");
+            let want = if aes { "AES-256" } else { "ZipCrypto" };
+            assert!(m.iter().all(|(_, x)| x.contains(want)), "7z={by7z} {m:?}");
+            // 경고(헤더 불일치)도 실패로
+            let o = std::process::Command::new(exe()).args(["t", "-ppw1234", &out]).output().unwrap();
+            let text = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
+            assert!(o.status.success() && !text.contains("WARNING") && !text.contains("Warnings"), "7z={by7z} {text}");
+            Unzip::new().test(&out, Some("pw1234")).expect("무결성 검사 실패");
+            for (dir, theirs) in [("d7", true), ("d", false)] {
+                let x = extract_opts(&out, &td.s(dir), Some("pw1234"));
+                let r = if theirs {
+                    sz().extract(&x, &mut |_| {}, no_cancel())
+                } else {
+                    Unzip::new().extract(&x, &mut |_| {}, no_cancel())
+                };
+                assert_eq!(ex_status(&r), "ok");
+                assert_eq!(fs::read(td.join(dir).join("새파일.txt")).unwrap(), "추가됨".as_bytes());
+                assert_eq!(fs::read(td.join(dir).join("src/문서.txt")).unwrap(), "안녕하세요 ZipMania".as_bytes());
+                assert_eq!(fs::read(td.join(dir).join("src/sub/data.bin")).unwrap(), (0u8..=255).collect::<Vec<u8>>());
+            }
+            let bad = Unzip::new().extract(&extract_opts(&out, &td.s("bad"), Some("wrong")), &mut |_| {}, no_cancel());
+            assert_eq!(ex_status(&bad), "failed:wrong_password");
+        }
+    }
+
+    /// 옛 이름(CP949)은 편집 뒤에도 같은 이름, CP437 해석을 UTF-8 로 굳히지 않는다
+    #[test]
+    fn 편집해도_옛_이름이_깨지지_않는다() {
+        let td = TempDir::new("edit_cp949");
+        let out = td.s("old.zip");
+        let name = encoding_rs::EUC_KR.encode("한글문서.txt").0.into_owned();
+        fs::write(&out, store_zip(&name, b"hello", 0)).unwrap();
+        write(&td.join("b.txt"), b"new");
+        let e = EditOptions { archive: out.clone(), add: vec![td.s("b.txt")], remove: vec![], password: None };
+        assert_eq!(status_of(&Unzip::new().edit(&e, &mut |_| {}, no_cancel())), "ok");
+        let names: Vec<String> = Unzip::new().list(&out, None).unwrap().into_iter().map(|e| e.path).collect();
+        assert_eq!(names, ["한글문서.txt", "b.txt"]);
     }
 
     /// 병렬 경로로 만든 zip 의 7z.exe 가독성, raw_copy_file 접합 과정의 어긋남 탐지

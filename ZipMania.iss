@@ -214,7 +214,7 @@ var
   ShellDllChecked: Boolean;
 
 // First page: hide the default image and welcome text, show icon, app name, version and
-// the desktop shortcut check (on by default, also used as-is in silent installs)
+// the desktop shortcut check (on by default, then as last chosen, also used as-is in silent installs)
 procedure InitializeWizard;
 var
   Page: TNewNotebookPage;
@@ -264,7 +264,7 @@ begin
   DesktopCheck.Height := ScaleY(17);
   DesktopCheck.Left := (Page.ClientWidth - DesktopCheck.Width) div 2;
   DesktopCheck.Top := Page.ClientHeight - DesktopCheck.Height - ScaleY(24);
-  DesktopCheck.Checked := True;
+  DesktopCheck.Checked := GetPreviousData('DesktopIcon', '1') = '1';
   Measure.Free;
 end;
 
@@ -278,6 +278,18 @@ end;
 function WantDesktopIcon: Boolean;
 begin
   Result := DesktopCheck.Checked;
+end;
+
+// Remember the desktop shortcut check for the next install or upgrade (removed on uninstall)
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+var
+  Value: String;
+begin
+  if DesktopCheck.Checked then
+    Value := '1'
+  else
+    Value := '0';
+  SetPreviousData(PreviousDataKey, 'DesktopIcon', Value);
 end;
 
 procedure TaskKill(FileName: String);

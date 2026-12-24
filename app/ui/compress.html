@@ -58,8 +58,10 @@
             <button class="btn small" id="btn-pw" title="{{compress.passwordTitle}}">{{compress.password}}</button>
             <input type="password" class="pw-in" hidden id="password" placeholder="{{common.password}}">
             <label class="check pw-check" hidden id="enc-label" title="{{compress.encryptNamesTitle}}"><input type="checkbox" id="encrypt-names"> {{compress.encryptNames}}</label>
+            <label class="check pw-check" hidden id="aes-label"><input type="checkbox" id="zip-aes"> AES-256</label>
           </div>
         </div>
+        <p class="each-note" hidden id="aes-note">{{compress.zipAesNote}}</p>
         <p class="warn-text" hidden id="pw-warn">{{compress.zipNonAsciiWarn}}</p>
 
         <!-- Split: preset or free text (700M, 4GB) -->

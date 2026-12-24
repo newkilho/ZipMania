@@ -197,6 +197,7 @@ pub fn create(
     level: u8,
     password: Option<String>,
     encrypt_names: bool,
+    zip_aes: bool,
     volume: u64,
 ) -> Result<String, ZipManiaError> {
     let format_str = format.to_string();
@@ -207,6 +208,7 @@ pub fn create(
         level,
         password: password.filter(|p| !p.is_empty()),
         encrypt_names,
+        zip_aes,
         volume: if volume > 0 { Some(volume) } else { None },
         threads: None,
     };
