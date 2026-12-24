@@ -239,6 +239,15 @@ fn walk_folder(dir: &Path, count: &mut usize, size: &mut u64) {
     }
 }
 
+/// 압축 결과 이름의 바탕, 폴더 = 이름 그대로, 파일 = 확장자 하나 제거(셸 확장 ArchiveStem 과 같은 규칙)
+pub fn compress_stem(path: &str) -> String {
+    let name = path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or_default();
+    match name.rfind('.') {
+        Some(i) if i > 0 && !Path::new(path).is_dir() => name[..i].to_string(),
+        _ => name.to_string(),
+    }
+}
+
 /// 각각 압축 출력 경로, <이름>.<ext> 를 각 입력 자리에, 겹치면 이름 (2).ext, 부모 없는 경로는 건너뜀
 pub fn plan_each_compress(inputs: &[String], format: &str) -> Vec<crate::models::CompressBatchItem> {
     let ext = match format {
@@ -251,7 +260,7 @@ pub fn plan_each_compress(inputs: &[String], format: &str) -> Vec<crate::models:
     for input in inputs {
         let p = PathBuf::from(input);
         let Some(parent) = p.parent().map(|d| d.to_path_buf()) else { continue };
-        let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "archive".to_string());
+        let stem = compress_stem(input);
         let mut candidate = parent.join(format!("{stem}.{ext}"));
         let mut n = 2;
         while candidate.exists() || taken.contains(&candidate.to_string_lossy().to_lowercase()) {
@@ -347,5 +356,30 @@ pub fn open_default_apps() -> Result<(), String> {
     #[cfg(not(windows))]
     {
         Err("미지원".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 함께 고른 것끼리도 이름이 겹치지 않는다, 겹치면 뒤 결과가 앞 결과를 덮음
+    #[test]
+    fn 각각_압축의_이름() {
+        let d = std::env::temp_dir().join(format!("zipmania_each_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for n in ["11.22", "11.33"] {
+            std::fs::create_dir_all(d.join(n)).unwrap();
+        }
+        for n in ["a.txt", "a.doc"] {
+            std::fs::write(d.join(n), b"x").unwrap();
+        }
+        let inputs: Vec<String> =
+            ["11.22", "11.33", "a.txt", "a.doc"].iter().map(|n| d.join(n).to_string_lossy().to_string()).collect();
+        let items = plan_each_compress(&inputs, "zip");
+        let _ = std::fs::remove_dir_all(&d);
+        let got: Vec<String> =
+            items.iter().map(|i| Path::new(&i.output).file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(got, ["11.22.zip", "11.33.zip", "a.zip", "a (2).zip"]);
     }
 }

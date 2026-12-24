@@ -621,13 +621,7 @@ fn norm(p: &str) -> String {
 fn suggest_output(inputs: &[String], format: &str) -> String {
     let Some(first) = inputs.first() else { return String::new() };
     let dir = parent_dir(first);
-    let mut base = file_name_of(first);
-    if let Some(i) = base.rfind('.') {
-        if i > 0 {
-            base.truncate(i);
-        }
-    }
-    let name = format!("{base}.{format}");
+    let name = format!("{}.{format}", fsdir::compress_stem(first));
     to_os_path(&if dir.is_empty() { name } else { format!("{dir}/{name}") })
 }
 
@@ -1690,6 +1684,12 @@ mod tests {
     fn 출력_제안과_확장자_치환() {
         assert_eq!(suggest_output(&["D:/Work/Docs".into()], "zip"), "D:\\Work\\Docs.zip");
         assert_eq!(suggest_output(&["D:\\Work\\a.tar.gz".into()], "7z"), "D:\\Work\\a.tar.7z");
+        // 실제 폴더는 이름의 점을 확장자로 보지 않는다
+        let d = std::env::temp_dir().join(format!("zipmania_suggest_{}.22", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let got = suggest_output(&[d.to_string_lossy().to_string()], "zip");
+        let _ = std::fs::remove_dir(&d);
+        assert_eq!(file_name_of(&got), format!("zipmania_suggest_{}.22.zip", std::process::id()));
         assert_eq!(retarget_output("D:\\x\\a.ZIP", "7z"), "D:\\x\\a.7z");
         assert_eq!(retarget_output("D:\\x\\a.bin", "zip"), "D:\\x\\a.bin.zip");
     }

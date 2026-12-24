@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::models::{CompressBatchItem, CompressLaunch, ExtractBatchItem, ExtractContext};
+use crate::models::{CompressLaunch, ExtractBatchItem, ExtractContext};
 use crate::screens::{compress, extract, main as main_screen};
 
 /// argv 가 기능 창 셸 실행인가(참 = 메인 창 숨김), --open 과 일반 실행 = false, --launch = 설정에 따름
@@ -120,12 +120,7 @@ fn dispatch(verb: Verb, paths: Vec<String>) {
         }
         Verb::CompressEach => {
             // 각각 압축: 원본마다 자기 이름 zip(충돌 회피) → 배치
-            let items: Vec<CompressBatchItem> = paths
-                .iter()
-                .filter_map(|p| {
-                    zip_output_path(std::slice::from_ref(p)).map(|output| CompressBatchItem { input: p.clone(), output })
-                })
-                .collect();
+            let items = crate::fsdir::plan_each_compress(&paths, "zip");
             if items.is_empty() {
                 return;
             }
@@ -249,7 +244,7 @@ fn zip_output_path(inputs: &[String]) -> Option<String> {
     let p = Path::new(first);
     let parent = p.parent()?.to_path_buf();
     let base = if inputs.len() == 1 {
-        p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "archive".to_string())
+        crate::fsdir::compress_stem(first)
     } else {
         parent.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "archive".to_string())
     };
@@ -307,6 +302,21 @@ mod tests {
         assert_eq!(launch_verb(&crate::settings::Settings::default().double_click), Verb::Open);
         // 우클릭 [열기]는 설정과 무관
         assert_eq!(resolve(Verb::Open), Verb::Open);
+    }
+
+    /// 폴더 11.22 → 11.22.zip, 파일은 확장자 하나 제거
+    #[test]
+    fn 폴더_이름의_점은_확장자가_아니다() {
+        let d = std::env::temp_dir().join(format!("zipmania_cli_stem_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("11.22")).unwrap();
+        std::fs::write(d.join("a.b.txt"), b"x").unwrap();
+        let out = |n: &str| zip_output_path(&[d.join(n).to_string_lossy().to_string()]);
+        let (folder, file) = (out("11.22"), out("a.b.txt"));
+        let want = |n: &str| Some(d.join(n).to_string_lossy().to_string());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(folder, want("11.22.zip"));
+        assert_eq!(file, want("a.b.zip"));
     }
 
     #[test]
