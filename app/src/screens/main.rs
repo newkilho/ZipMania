@@ -58,6 +58,7 @@ enum PwMode {
     Test,
     Scan,
     Entry,
+    Edit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +145,8 @@ struct State {
     preview_name: Option<String>,
     // 작업, 결과
     job: Option<ActiveJob>,
+    // 도는 편집의 (추가, 삭제), 암호를 물은 뒤 다시 시작용
+    edit: (Vec<String>, Vec<String>),
     toast_shown: bool,
     // 암호
     pw_mode: PwMode,
@@ -464,6 +467,7 @@ fn new_state(is_main: bool) -> Shared {
         preview_seq: 0,
         preview_name: None,
         job: None,
+        edit: (Vec::new(), Vec::new()),
         toast_shown: false,
         pw_mode: PwMode::Open,
         pw_pending: None,
@@ -713,7 +717,7 @@ impl wnd::Handler for Handler {
             let count = paths.len().to_string();
             let text = tf("edit.addDroppedConfirm", &lang, &[("count", &count), ("name", &name)]);
             if wnd::confirm(win.hwnd, t("toolbar.addFile", &lang), &text, false) {
-                start_edit(&win.view.document(), &self.state, paths, Vec::new());
+                start_edit(&win.view.document(), &self.state, paths, Vec::new(), None);
             }
             return;
         }
@@ -1674,12 +1678,18 @@ fn submit_password(doc: &Document<'_>, shared: &Shared) {
             run_report(doc, shared, RepMode::Scan, Some(pw));
         }
         PwMode::Entry => open_inner_entry(shared, pending, Some(pw)),
+        PwMode::Edit => {
+            close_pw(doc, shared);
+            let (add, remove) = std::mem::take(&mut shared.borrow_mut().edit);
+            start_edit(doc, shared, add, remove, Some(pw));
+        }
     }
 }
 
 // ── 편집 ─────────────────────────────────────────────
 
-fn start_edit(doc: &Document<'_>, shared: &Shared, add: Vec<String>, remove: Vec<String>) {
+/// password None = 세션 암호, 암호가 없거나 틀리면 on_job_error 가 암호 창을 띄운다
+fn start_edit(doc: &Document<'_>, shared: &Shared, add: Vec<String>, remove: Vec<String>, password: Option<String>) {
     let (hwnd, archive, lang) = {
         let st = shared.borrow();
         if st.busy() || st.rep_running() {
@@ -1693,7 +1703,8 @@ fn start_edit(doc: &Document<'_>, shared: &Shared, add: Vec<String>, remove: Vec
         return;
     }
     dom::show(*doc, "result", false);
-    match ops::start_edit(hwnd.0 as isize, archive, add, remove, None) {
+    shared.borrow_mut().edit = (add.clone(), remove.clone());
+    match ops::start_edit(hwnd.0 as isize, archive, add, remove, password) {
         Ok(id) => {
             shared.borrow_mut().job =
                 Some(ActiveJob { id, percent: 0, current: String::new(), started: Instant::now() });
@@ -1721,7 +1732,7 @@ fn add_files(doc: &Document<'_>, shared: &Shared) {
     if files.is_empty() {
         return;
     }
-    start_edit(doc, shared, files, Vec::new());
+    start_edit(doc, shared, files, Vec::new(), None);
 }
 
 fn remove_selected(doc: &Document<'_>, shared: &Shared) {
@@ -1729,7 +1740,7 @@ fn remove_selected(doc: &Document<'_>, shared: &Shared) {
     if remove.is_empty() {
         return;
     }
-    start_edit(doc, shared, Vec::new(), remove);
+    start_edit(doc, shared, Vec::new(), remove, None);
 }
 
 fn cancel_job(shared: &Shared) {
@@ -1789,6 +1800,13 @@ fn on_job_error(shared: &Shared, job_id: &str, code: &str, message: &str) {
         let lang = sh.borrow().lang.clone();
         render_progress(doc, &sh.borrow());
         render_toolbar(doc, &sh.borrow());
+        // 이 작업은 편집뿐, 암호 창으로 받아 같은 편집을 다시
+        if code == "password_required" || code == "wrong_password" {
+            let archive = sh.borrow().archive.clone().unwrap_or_default();
+            let err = (code == "wrong_password").then(|| t("errors.wrong_password", &lang).to_string());
+            show_pw(doc, sh, PwMode::Edit, archive, err);
+            return;
+        }
         show_result(doc, sh, "error", &err_text(code, message, &lang));
     });
 }

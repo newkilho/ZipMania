@@ -283,6 +283,30 @@ fn 편집은_지우고_더하고_교체한다() {
     }
 }
 
+/// 이름이 보이는 암호 7z 에 더할 때 암호 없음/틀림 = 거부하고 원본 유지
+#[test]
+fn 암호_7z_에_더하려면_맞는_암호가_있어야_한다() {
+    let t = Tmp::new("edit_pw");
+    make_src(&t);
+    std::fs::write(t.0.join("b.txt"), "새 항목").unwrap();
+    let arc = t.s("p.7z");
+    assert_eq!(cstatus(&create(&arc, &[t.s("src")], CompressFormat::SevenZip, Some("pw1234"), false, None)), "ok");
+    let before = std::fs::read(&arc).unwrap();
+    let edit = |pw: Option<&str>| {
+        let e = EditOptions { archive: arc.clone(), add: vec![t.s("b.txt")], remove: vec![], password: pw.map(String::from) };
+        match Kpack::new().edit(&e, &mut |_| {}, no_cancel()) {
+            CreateResult::Failed(e) => e.code,
+            r => cstatus(&r).to_string(),
+        }
+    };
+    assert_eq!(edit(None), "password_required");
+    assert_eq!(edit(Some("wrong")), "wrong_password");
+    assert!(std::fs::read(&arc).unwrap() == before, "거부했는데 원본이 바뀌었다");
+    assert_eq!(edit(Some("pw1234")), "ok");
+    assert!(!z_ok(&t, &["t", "-pwrong", "p.7z", "b.txt"]), "더한 항목이 암호 없이 들어갔다");
+    z(&t, &["t", "-ppw1234", "p.7z"]);
+}
+
 #[test]
 fn 손상된_7z_는_항목_경고로_끝난다() {
     let t = Tmp::new("bad");

@@ -14,7 +14,7 @@ use zip::unstable::write::FileOptionsExt;
 use zip::write::{FileOptions, SimpleFileOptions};
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
-use crate::backend::{CreateOptions, CreateResult, EditOptions, Progress, ProgressFn};
+use crate::backend::{CreateOptions, CreateResult, EditOptions, Progress, ProgressFn, PW_CHECK_BYTES};
 use crate::error::ZipManiaError;
 use crate::outfile::{reserve_tmp, OutSink, TmpPath, VolumeSet};
 
@@ -465,6 +465,25 @@ fn restore_crypto(file: &mut File, items: &[(usize, [u8; 8])]) -> Result<(), Zip
     Ok(())
 }
 
+/// 암호 걸린 zip 에 더하기 전 암호 확인, 비지 않은 가장 작은 암호 항목을 풀어 본다, 암호 항목 없음 = 통과
+/// 확인 없이 더하면 추가분만 평문이거나 다른 암호 (D3.42)
+fn check_password(ar: &mut Archive, password: Option<&str>) -> Result<(), ZipManiaError> {
+    let mut pick: Option<(bool, u64, usize)> = None;
+    for i in 0..ar.len() {
+        let f = ar.by_index_raw(i).map_err(|e| super::map_err(e, false))?;
+        let key = (f.size() == 0, f.size(), i);
+        if f.encrypted() && !f.is_dir() && pick.is_none_or(|p| key < p) {
+            pick = Some(key);
+        }
+    }
+    let Some((_, _, i)) = pick else { return Ok(()) };
+    let f = super::open_entry(ar, i, password)?;
+    // ZipCrypto 확인값은 1바이트라 우연 통과가 있다, 내용과 CRC 까지
+    std::io::copy(&mut f.take(PW_CHECK_BYTES), &mut std::io::sink())
+        .map(drop)
+        .map_err(|_| ZipManiaError::new("wrong_password", "비밀번호가 올바르지 않습니다."))
+}
+
 /// 아카이브 편집, 기존 항목 = 재압축 없이 복사, 추가분만 새로 압축
 pub fn do_edit(
     mut ar: Archive,
@@ -472,6 +491,11 @@ pub fn do_edit(
     on_progress: &mut ProgressFn<'_>,
     cancel: Arc<AtomicBool>,
 ) -> CreateResult {
+    if !opts.add.is_empty() {
+        if let Err(e) = check_password(&mut ar, opts.password.as_deref().filter(|p| !p.is_empty())) {
+            return CreateResult::Failed(e);
+        }
+    }
     let arc_path = PathBuf::from(&opts.archive);
     let mut tmp_path = match reserve_tmp(&arc_path) {
         Ok(p) => p,

@@ -581,6 +581,36 @@ mod cross {
         }
     }
 
+    /// 암호 zip 에 더할 때 암호 없음/틀림 = 거부하고 원본 유지, 지우기는 암호 없이 됨
+    #[test]
+    fn 암호_zip_에_더하려면_맞는_암호가_있어야_한다() {
+        for aes in [false, true] {
+            let td = TempDir::new(&format!("edit_pw_{aes}"));
+            let inputs = make_tree(&td);
+            let out = td.s("out.zip");
+            let o = CreateOptions { zip_aes: aes, ..create_opts(&out, &inputs, 5, Some("pw1234")) };
+            assert_eq!(status_of(&Unzip::new().create(&o, &mut |_| {}, no_cancel())), "ok");
+            write(&td.join("b.txt"), b"new");
+            let before = fs::read(&out).unwrap();
+            let edit = |add: Vec<String>, remove: Vec<String>, pw: Option<&str>| {
+                let e = EditOptions { archive: out.clone(), add, remove, password: pw.map(String::from) };
+                status_of(&Unzip::new().edit(&e, &mut |_| {}, no_cancel()))
+            };
+            assert_eq!(edit(vec![td.s("b.txt")], vec![], None), "failed:password_required");
+            assert_eq!(edit(vec![td.s("b.txt")], vec![], Some("")), "failed:password_required");
+            // ZipCrypto 의 확인값은 1바이트, 여러 암호로 우연 통과까지 본다
+            for i in 0..600 {
+                assert_eq!(edit(vec![td.s("b.txt")], vec![], Some(&format!("wrong{i}"))), "failed:wrong_password", "{i}");
+            }
+            assert!(fs::read(&out).unwrap() == before, "거부했는데 원본이 바뀌었다");
+            assert_eq!(fs::read_dir(&td.path).unwrap().count(), 3, "임시 파일이 남았다");
+            assert_eq!(edit(vec![], vec!["src/ascii.log".into()], None), "ok");
+            assert_eq!(edit(vec![td.s("b.txt")], vec![], Some("pw1234")), "ok");
+            sz().test(&out, Some("pw1234")).expect("7z.exe 검사 실패");
+            assert!(methods(&out).iter().all(|(_, m)| m.contains(if aes { "AES-256" } else { "ZipCrypto" })));
+        }
+    }
+
     /// 옛 이름(CP949)은 편집 뒤에도 같은 이름, CP437 해석을 UTF-8 로 굳히지 않는다
     #[test]
     fn 편집해도_옛_이름이_깨지지_않는다() {

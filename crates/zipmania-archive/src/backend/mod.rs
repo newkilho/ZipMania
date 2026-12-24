@@ -137,6 +137,9 @@ pub struct EditOptions {
     pub password: Option<String>,
 }
 
+/// 편집 전 암호 확인에 풀어 보는 최대 바이트
+pub(crate) const PW_CHECK_BYTES: u64 = 1024 * 1024;
+
 /// 압축 결과, 앱이 job:done / job:error 로 변환
 pub enum CreateResult {
     /// status = ok / warning(항목이 빠짐) / canceled, missing 이 비지 않으면 반드시 warning

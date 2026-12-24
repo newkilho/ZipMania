@@ -4,11 +4,12 @@ use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use kpack_format::{Error as KError, SevenZ, SzEdit, SzNewItem, SzSource, SzWriteOptions, TarItem, TarItemKind, TarReader, TarWriter};
 
-use crate::backend::{CreateOptions, CreateResult, EditOptions, MissingItem, MissingReason, Progress, ProgressFn};
+use crate::backend::{ArchiveBackend, CreateOptions, CreateResult, EditOptions, MissingItem, MissingReason, Progress, ProgressFn, PW_CHECK_BYTES};
 use crate::error::ZipManiaError;
 use crate::formats::CompressFormat;
 use crate::inputs::InputItem;
@@ -251,6 +252,46 @@ fn removed(path: &str, removes: &[String], new_names: &std::collections::HashSet
     removes.iter().any(|r| path == r || path.starts_with(&format!("{r}/"))) || new_names.contains(path)
 }
 
+/// 앞부분만 받는 쓰기, 상한에 닿으면 오류로 해제를 멈추고 표시
+struct Head {
+    left: u64,
+    full: Arc<AtomicBool>,
+}
+
+impl Write for Head {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.left = self.left.saturating_sub(b.len() as u64);
+        if self.left == 0 {
+            self.full.store(true, Ordering::Relaxed);
+            return Err(io::Error::other("확인 끝"));
+        }
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// 암호 걸린 7z 에 더하기 전 암호 확인, 폴더(압축 묶음)마다 첫 항목 중 가장 작은 것을 풀어 본다 (D3.42)
+fn check_password(archive: &str, sz: &SevenZ, password: Option<&str>) -> Result<(), ZipManiaError> {
+    let mut seen = std::collections::HashSet::new();
+    let first = sz
+        .entries()
+        .iter()
+        .filter(|e| e.encrypted && e.size > 0 && seen.insert(e.folder))
+        .min_by_key(|e| e.size);
+    let Some(e) = first else { return Ok(()) };
+    if password.is_none() {
+        return Err(super::arch::open_err(KError::NeedPassword, None));
+    }
+    let full = Arc::new(AtomicBool::new(false));
+    let head = Head { left: PW_CHECK_BYTES, full: full.clone() };
+    match super::Kpack::new().extract_entry_to_writer(archive, &e.name.replace('\\', "/"), Box::new(head), password) {
+        Err(_) if !full.load(Ordering::Relaxed) => Err(super::arch::open_err(KError::WrongPassword, password)),
+        _ => Ok(()),
+    }
+}
+
 /// 편집, 7z = 옛 블록 복사 + 새 항목, tar = 옛 구간 바이트 복사 + 새 항목
 pub(super) fn edit(opts: &EditOptions, on_progress: &mut ProgressFn<'_>, cancel: &AtomicBool) -> CreateResult {
     let ext = crate::formats::ext_of(&opts.archive);
@@ -285,6 +326,11 @@ pub(super) fn edit(opts: &EditOptions, on_progress: &mut ProgressFn<'_>, cancel:
             Ok(s) => s,
             Err(e) => return CreateResult::Failed(super::arch::open_err(e, password)),
         };
+        if !items.is_empty() {
+            if let Err(e) = check_password(&opts.archive, &sz, password) {
+                return CreateResult::Failed(e);
+            }
+        }
         let remove: Vec<bool> = sz.entries().iter().map(|e| removed(e.name.replace('\\', "/").trim_end_matches('/'), &removes, &new_names)).collect();
         let wopt = SzWriteOptions { level: 5, solid: true, password, encrypt_header: sz.header_encrypted() && password.is_some(), cancel: Some(cancel), ..SzWriteOptions::default() };
         let ed = SzEdit { old: &sz, remove: &remove, password };
